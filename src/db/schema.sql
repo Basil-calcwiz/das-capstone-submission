@@ -51,7 +51,8 @@ CREATE TABLE IF NOT EXISTS bookings (
   charge_id     TEXT,
   created_at    TEXT NOT NULL,
   paid_at       TEXT,
-  cancelled_at  TEXT
+  cancelled_at  TEXT,
+  checked_in_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS waitlist (

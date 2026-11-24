@@ -142,6 +142,19 @@ export async function getWaitlistStatus(tierId) {
   });
 }
 
+// --- BUILD 9 CHECK-IN & TICKET TOKEN CALLS ---
+
+export async function getTicketToken(reference) {
+  return await request(`/api/bookings/${encodeURIComponent(reference)}/token`);
+}
+
+export async function checkInTicket({ token, eventId }) {
+  return await request('/api/checkin', {
+    method: 'POST',
+    body: { token, eventId },
+  });
+}
+
 // --- ORGANIZER OPERATIONS ---
 
 export async function createEvent({ title, city, venue = '', startsAt }) {

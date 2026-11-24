@@ -10,11 +10,22 @@ import { assertTransition } from '../domain/bookingStateMachine.js';
 import { DomainError } from '../domain/errors.js';
 import { newId, referenceCode } from '../domain/ids.js';
 import { calculateRefund } from '../domain/refundPolicy.js';
+import { signTicketToken } from '../lib/ticketToken.js';
 import { requireQuantity, requireText, soldOutError } from '../domain/validation.js';
 import { requireActor } from './eventService.js';
 
 function toPublicBooking(booking) {
   const { id, userId, chargeId, ...visible } = booking;
+  if (booking.status === 'paid' || booking.status === 'checked_in') {
+    try {
+      visible.ticketToken = signTicketToken({
+        reference: booking.reference,
+        issuedAt: booking.paidAt || booking.createdAt,
+      });
+    } catch {
+      // Ignored if unconfigured in tests
+    }
+  }
   return visible;
 }
 

@@ -12,3 +12,4 @@ const DEFAULT_DATABASE_PATH = fileURLToPath(new URL('../data/ticketing.db', impo
 export const DATABASE_PATH = process.env.DATABASE_PATH || DEFAULT_DATABASE_PATH;
 
 export const JWT_SECRET = process.env.JWT_SECRET || 'dev-capstone-secret-change-in-production';
+export const TICKET_SECRET = process.env.TICKET_SECRET;

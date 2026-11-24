@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Staff Check-in | Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Event Ticketing</a>
+      <nav class="nav-links">
+        <a href="/">Browse</a>
+        <a href="/tickets">My Tickets</a>
+        <a href="/organizer">Organizer</a>
+        <a href="/checkin" style="text-decoration: underline;">Staff Check-in</a>
+        <a href="/login" id="nav-login">Login</a>
+        <a href="/docs">API docs</a>
+      </nav>
+    </header>
+    <main>
+      <h1>Door Check-in &amp; Scanner</h1>
+      <p id="page-status" role="status" class="status">Staff access only. Scan or paste ticket QR codes to admit attendees.</p>
+
+      <div class="form-card" id="checkin-container">
+        <form id="checkin-form">
+          <div class="field">
+            <label for="ticket-token">Ticket QR Code / Token</label>
+            <textarea
+              id="ticket-token"
+              name="token"
+              rows="4"
+              required
+              placeholder="Paste ticket token string or scan code here…"
+              style="font-family: monospace; font-size: 13px; width: 100%; border-radius: 8px; padding: 8px; border: 1px solid var(--muted);"
+            ></textarea>
+          </div>
+
+          <div class="field">
+            <label for="event-id">Event ID (Optional validation filter)</label>
+            <input
+              type="text"
+              id="event-id"
+              name="eventId"
+              placeholder="e.g. evt_abc123"
+            >
+          </div>
+
+          <button type="submit" id="checkin-btn" class="primary">Verify &amp; Admit</button>
+        </form>
+
+        <div id="checkin-result" role="region" aria-live="polite" style="margin-top: 20px;"></div>
+      </div>
+
+      <section style="margin-top: 32px;">
+        <h2>Recent Scans at this Station</h2>
+        <div id="scan-history">
+          <p class="meta">No scans recorded in this session yet.</p>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/js/pages/checkin.js"></script>
+  </body>
+</html>

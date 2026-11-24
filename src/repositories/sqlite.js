@@ -60,6 +60,7 @@ const toBooking = (row) =>
     createdAt: row.created_at,
     paidAt: row.paid_at,
     cancelledAt: row.cancelled_at,
+    checkedInAt: row.checked_in_at,
   });
 
 const toWaitlist = (row) =>
@@ -120,14 +121,18 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
 
     insertBooking: db.prepare(
       `INSERT INTO bookings (id, reference, user_id, event_id, tier_id, quantity, amount_cents,
-                             status, charge_id, created_at, paid_at, cancelled_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                             status, charge_id, created_at, paid_at, cancelled_at, checked_in_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ),
     findBookingByReference: db.prepare('SELECT * FROM bookings WHERE reference = ?'),
     listBookingsForUser: db.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid DESC'),
     updateBooking: db.prepare(
-      `UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?
+      `UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?, checked_in_at = ?
        WHERE reference = ?`,
+    ),
+    checkInBooking: db.prepare(
+      `UPDATE bookings SET status = 'checked_in', checked_in_at = ?
+       WHERE reference = ? AND status = 'paid'`,
     ),
     transitionBookingStatus: db.prepare(
       `UPDATE bookings SET status = ?, cancelled_at = coalesce(?, cancelled_at)
@@ -254,6 +259,7 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
         booking.createdAt,
         booking.paidAt ?? null,
         booking.cancelledAt ?? null,
+        booking.checkedInAt ?? null,
       );
       return findBooking(booking.reference);
     },
@@ -269,9 +275,13 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
         booking.chargeId ?? null,
         booking.paidAt ?? null,
         booking.cancelledAt ?? null,
+        booking.checkedInAt ?? null,
         booking.reference,
       );
       return findBooking(booking.reference);
+    },
+    async checkInBooking(reference, checkedInAt) {
+      return sql.checkInBooking.run(checkedInAt, reference).changes === 1;
     },
     async transitionBookingStatus(reference, fromStatuses, toStatus, updates = {}) {
       const allowed = Array.isArray(fromStatuses) ? fromStatuses : [fromStatuses];

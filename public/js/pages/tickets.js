@@ -1,4 +1,5 @@
 import * as api from '../api.js';
+import { renderQrCode } from '../qr.js';
 import { isLoggedIn, clearSession, getUser } from '../session.js';
 import { el, clear, formatMoney, formatDate } from '../ui.js';
 
@@ -110,6 +111,39 @@ async function loadBookings() {
         detailsChildren.push(
           el('p', { class: 'meta', text: `Refunded: ${formatMoney(b.refundCents)} (${b.refundPercent}%)` }),
         );
+      }
+
+      if (b.status === 'checked_in' && b.checkedInAt) {
+        detailsChildren.push(
+          el('p', { class: 'meta', text: `Checked in at: ${formatDate(b.checkedInAt)}` }),
+        );
+      }
+
+      if (b.status === 'paid' || b.status === 'checked_in') {
+        const qrBox = el('div', { class: 'qr-container', style: 'margin: 12px 0;' });
+        qrBox.textContent = 'Generating QR pass…';
+        detailsChildren.push(qrBox);
+
+        (async () => {
+          try {
+            let token = b.ticketToken;
+            if (!token) {
+              const res = await api.getTicketToken(b.reference);
+              token = res.token;
+            }
+            clear(qrBox);
+            renderQrCode(qrBox, token, { size: 160 });
+            qrBox.append(
+              el('p', {
+                class: 'meta',
+                style: 'font-size: 11px; margin-top: 4px; text-align: center;',
+                text: b.status === 'checked_in' ? 'Ticket Checked In' : 'Scan for entry at door',
+              }),
+            );
+          } catch {
+            qrBox.textContent = '';
+          }
+        })();
       }
 
       const details = el('div', {}, detailsChildren);

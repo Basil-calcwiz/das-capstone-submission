@@ -2,6 +2,8 @@
 // result back into HTTP. No business rules here.
 
 import { DomainError } from '../domain/errors.js';
+import { createRateLimiter } from '../lib/rateLimit.js';
+import { signTicketToken } from '../lib/ticketToken.js';
 import { getUserFromRequest, requireRole, requireUser } from './guards.js';
 import { openApiDocument } from './openapi.js';
 
@@ -28,7 +30,13 @@ function searchCriteria(query) {
   };
 }
 
-export function registerApiRoutes(router, { eventService, bookingService, authService, waitlistService }) {
+export function registerApiRoutes(
+  router,
+  { eventService, bookingService, authService, waitlistService, checkinService },
+) {
+  const loginLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 50 });
+  const checkinLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 100 });
+
   router.get('/openapi.json', () => ({ status: 200, body: openApiDocument }));
 
   // --- BUILD 7 AUTHENTICATION ROUTES ---
@@ -38,10 +46,14 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
       body: await authService.signup(body || {}),
     }));
 
-    router.post('/api/auth/login', async ({ body }) => ({
-      status: 200,
-      body: await authService.login(body || {}),
-    }));
+    router.post('/api/auth/login', async ({ request, body }) => {
+      const clientIp = request?.socket?.remoteAddress || request?.headers?.['x-forwarded-for'] || '127.0.0.1';
+      loginLimiter.assertNotLimited(clientIp, 'Too many login attempts. Please wait a minute and try again.');
+      return {
+        status: 200,
+        body: await authService.login(body || {}),
+      };
+    });
 
     router.get('/api/auth/me', async ({ request }) => {
       const user = requireUser(request);
@@ -147,6 +159,22 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     body: await bookingService.getBooking(userId(request), params.reference),
   }));
 
+  router.get('/api/bookings/:reference/token', async ({ request, params }) => {
+    const actorId = userId(request);
+    if (!actorId) {
+      throw new DomainError('UNAUTHENTICATED', 'Authentication required');
+    }
+    const booking = await bookingService.getBooking(actorId, params.reference);
+    if (booking.status !== 'paid' && booking.status !== 'checked_in') {
+      throw new DomainError('INVALID_STATE', 'Ticket token is only available for paid bookings');
+    }
+    const token = signTicketToken({
+      reference: booking.reference,
+      issuedAt: booking.paidAt || booking.createdAt,
+    });
+    return { status: 200, body: { token, reference: booking.reference } };
+  });
+
   router.post('/api/bookings/:reference/pay', async ({ request, params, body }) => ({
     status: 200,
     body: await bookingService.pay(userId(request), params.reference, body),
@@ -156,6 +184,41 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
     status: 200,
     body: await bookingService.cancel(userId(request), params.reference),
   }));
+
+  // --- BUILD 9 CHECK-IN ROUTES ---
+  if (checkinService) {
+    router.post('/api/checkin', async ({ request, body }) => {
+      const clientIp = request?.socket?.remoteAddress || request?.headers?.['x-forwarded-for'] || '127.0.0.1';
+      checkinLimiter.assertNotLimited(clientIp, 'Too many check-in attempts. Please slow down.');
+
+      const authUser = getUserFromRequest(request);
+      const actorId = userId(request);
+      if (!actorId && !authUser) {
+        throw new DomainError('UNAUTHENTICATED', 'Authentication required');
+      }
+
+      const role =
+        authUser?.role ||
+        (actorId?.startsWith('staff')
+          ? 'staff'
+          : actorId?.startsWith('org')
+          ? 'organizer'
+          : 'attendee');
+
+      const token = body?.token || body?.qrCode || body?.code;
+      if (!token) {
+        throw new DomainError('VALIDATION', 'Ticket token is required');
+      }
+
+      const result = await checkinService.checkIn({
+        actorRole: role,
+        token,
+        eventId: body?.eventId,
+      });
+
+      return { status: 200, body: result };
+    });
+  }
 
   return router;
 }

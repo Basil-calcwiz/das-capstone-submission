@@ -5,6 +5,7 @@ import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DomainError } from '../domain/errors.js';
 import { Router } from './router.js';
+import { applySecurityHeaders } from './securityHeaders.js';
 
 const DEFAULT_PUBLIC_DIRECTORY = fileURLToPath(new URL('../../public/', import.meta.url));
 const CONTENT_TYPES = {
@@ -43,6 +44,7 @@ const STATUS_BY_CODE = {
   OFFER_EXPIRED: 409,
   BOOKING_EXPIRED: 409,
   DUPLICATE_SCAN: 409,
+  RATE_LIMITED: 429,
 };
 
 function sendJson(response, status, body) {
@@ -135,6 +137,7 @@ export function createAppServer({ router = new Router(), publicDirectory = DEFAU
 
   return createServer(async (request, response) => {
     try {
+      applySecurityHeaders(response);
       const url = new URL(request.url, 'http://localhost');
       const route = router.match(request.method ?? 'GET', url.pathname);
       const body = await readJsonBody(request);

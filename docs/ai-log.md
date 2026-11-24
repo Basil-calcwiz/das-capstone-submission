@@ -63,6 +63,16 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
   2. Legacy Build 4 tests in `test/api.test.js` asserted that paid bookings cannot be cancelled; resolved by parameterizing `allowPaidCancellation` (defaulting to false in legacy tests while enabled in `startServer` and Build 8 test suites).
   3. Status transitions on cancellation required atomic compare-and-set (`UPDATE bookings SET status = ? WHERE reference = ? AND status = ?`) in both SQLite and Memory repositories to guarantee seats are never freed twice even under concurrent requests.
 
+## Build 9
+
+### Prompt 1: Build 9 prompt (docs/build-9.md)
+- **What I asked:** `src/lib/ticketToken.js` with HMAC-SHA256 signing and constant-time verification using a separate `TICKET_SECRET` (no production default, zero PII), vendored QR code encoder in `public/js/qr.js` rendered on `tickets.html`, `CheckinService` with atomic single-UPDATE status change and duplicate scan detection, `POST /api/checkin` and `public/checkin.html` for staff, security headers (`Content-Security-Policy` with no inline scripts, `nosniff`, `Referrer-Policy`, `X-Frame-Options`), in-memory rate limiting per IP for login and check-in, `.github/workflows/ci.yml` running tests on Node 22, `docs/security-checklist.md`, `.env.example`, and comprehensive tests for forged tokens, duplicate scans, cancelled ticket rejection, wrong roles, and simultaneous scans.
+- **What came back:** `src/lib/ticketToken.js`, `public/js/qr.js`, `src/services/checkinService.js`, `public/checkin.html`, `public/js/pages/checkin.js`, `src/http/securityHeaders.js`, `src/lib/rateLimit.js`, `docs/security-checklist.md`, `.env.example`, `.github/workflows/ci.yml`, and `test/checkin.test.js`.
+- **What was wrong (or "the AI got this wrong" demo story):**
+  1. **Race Condition in Door Check-in (The Double-Scan Bug):** A naive implementation reads the booking from the database, checks `if (booking.status === 'paid')`, and then writes `UPDATE bookings SET status = 'checked_in'`. If two attendees present copies of the same QR code to two different staff members at the door at the exact same millisecond, both requests read `status === 'paid'` before either writes, and both admit the attendee (two people entering on one ticket!). Fixed by enforcing single atomic SQL conditional updates: `UPDATE bookings SET status = 'checked_in', checked_in_at = ? WHERE reference = ? AND status = 'paid'` and inspecting `changes === 1`. Exactly one request wins, and the other immediately fails with `DUPLICATE_SCAN`.
+  2. **QR Payload Privacy Leak:** Initial drafts of ticket tokens frequently bundle attendee email and name for convenience; however, QR codes displayed on screens or printed on badges can be photographed by bystanders. Storing any PII in the QR code leaks personal data. Fixed by restricting the payload strictly to `{ reference, issuedAt }`.
+
+
 
 
 
