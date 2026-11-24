@@ -121,6 +121,27 @@ export async function me() {
   return await request('/api/auth/me');
 }
 
+// --- BUILD 8 WAITLIST CALLS ---
+
+export async function joinWaitlist({ tierId, quantity = 1 }) {
+  return await request('/api/waitlist', {
+    method: 'POST',
+    body: { tierId, quantity },
+  });
+}
+
+export async function acceptWaitlistOffer(waitlistId) {
+  return await request(`/api/waitlist/${encodeURIComponent(waitlistId)}/accept`, {
+    method: 'POST',
+  });
+}
+
+export async function getWaitlistStatus(tierId) {
+  return await request('/api/waitlist', {
+    query: { tierId },
+  });
+}
+
 // --- ORGANIZER OPERATIONS ---
 
 export async function createEvent({ title, city, venue = '', startsAt }) {

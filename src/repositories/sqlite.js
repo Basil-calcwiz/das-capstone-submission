@@ -62,6 +62,19 @@ const toBooking = (row) =>
     cancelledAt: row.cancelled_at,
   });
 
+const toWaitlist = (row) =>
+  row &&
+  withoutNulls({
+    id: row.id,
+    tierId: row.tier_id,
+    userId: row.user_id,
+    quantity: row.quantity,
+    status: row.status,
+    offeredAt: row.offered_at,
+    offerExpiresAt: row.offer_expires_at,
+    createdAt: row.created_at,
+  });
+
 export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
   const sql = {
     ensureUser: db.prepare('INSERT OR IGNORE INTO users (id) VALUES (?)'),
@@ -116,12 +129,38 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
       `UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?
        WHERE reference = ?`,
     ),
+    transitionBookingStatus: db.prepare(
+      `UPDATE bookings SET status = ?, cancelled_at = coalesce(?, cancelled_at)
+       WHERE reference = ? AND status = ?`,
+    ),
+    listExpiredPendingBookings: db.prepare(
+      `SELECT * FROM bookings WHERE status = 'pending' AND created_at < ?`,
+    ),
+
+    insertWaitlist: db.prepare(
+      `INSERT INTO waitlist (id, tier_id, user_id, quantity, status, offered_at, offer_expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    ),
+    findWaitlistEntry: db.prepare('SELECT * FROM waitlist WHERE id = ?'),
+    findWaitlistByTierAndUser: db.prepare(
+      `SELECT * FROM waitlist WHERE tier_id = ? AND user_id = ? AND status IN ('waiting', 'offered')`,
+    ),
+    findNextInWaitlist: db.prepare(
+      `SELECT * FROM waitlist WHERE tier_id = ? AND status = 'waiting' ORDER BY rowid ASC LIMIT 1`,
+    ),
+    updateWaitlist: db.prepare(
+      `UPDATE waitlist SET status = ?, offered_at = ?, offer_expires_at = ? WHERE id = ?`,
+    ),
+    listExpiredWaitlistOffers: db.prepare(
+      `SELECT * FROM waitlist WHERE status = 'offered' AND offer_expires_at < ?`,
+    ),
   };
 
   const findUser = (id) => toUser(sql.findUserById.get(id));
   const findEvent = (id) => toEvent(sql.findEvent.get(id));
   const findTier = (id) => toTier(sql.findTier.get(id));
   const findBooking = (reference) => toBooking(sql.findBookingByReference.get(reference));
+  const findWaitlist = (id) => toWaitlist(sql.findWaitlistEntry.get(id));
 
   return {
     async insertUser(user) {
@@ -233,6 +272,68 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
         booking.reference,
       );
       return findBooking(booking.reference);
+    },
+    async transitionBookingStatus(reference, fromStatuses, toStatus, updates = {}) {
+      const allowed = Array.isArray(fromStatuses) ? fromStatuses : [fromStatuses];
+      for (const fromStatus of allowed) {
+        const res = sql.transitionBookingStatus.run(
+          toStatus,
+          updates.cancelledAt ?? null,
+          reference,
+          fromStatus,
+        );
+        if (res.changes === 1) return true;
+      }
+      return false;
+    },
+    async listExpiredPendingBookings(cutoffIso) {
+      return sql.listExpiredPendingBookings.all(cutoffIso).map(toBooking);
+    },
+
+    // --- WAITLIST METHODS ---
+    async insertWaitlist(entry) {
+      sql.ensureUser.run(entry.userId);
+      try {
+        sql.insertWaitlist.run(
+          entry.id,
+          entry.tierId,
+          entry.userId,
+          entry.quantity,
+          entry.status,
+          entry.offeredAt ?? null,
+          entry.offerExpiresAt ?? null,
+          entry.createdAt,
+        );
+      } catch (err) {
+        if (err.message?.includes('UNIQUE') || err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
+          const customErr = new Error('ALREADY_ON_WAITLIST');
+          customErr.code = 'ALREADY_ON_WAITLIST';
+          throw customErr;
+        }
+        throw err;
+      }
+      return findWaitlist(entry.id);
+    },
+    async findWaitlistEntry(id) {
+      return findWaitlist(id);
+    },
+    async findWaitlistByTierAndUser(tierId, userId) {
+      return toWaitlist(sql.findWaitlistByTierAndUser.get(tierId, userId));
+    },
+    async findNextInWaitlist(tierId) {
+      return toWaitlist(sql.findNextInWaitlist.get(tierId));
+    },
+    async updateWaitlist(entry) {
+      sql.updateWaitlist.run(
+        entry.status,
+        entry.offeredAt ?? null,
+        entry.offerExpiresAt ?? null,
+        entry.id,
+      );
+      return findWaitlist(entry.id);
+    },
+    async listExpiredWaitlistOffers(nowIso) {
+      return sql.listExpiredWaitlistOffers.all(nowIso).map(toWaitlist);
     },
 
     close() {

@@ -37,6 +37,11 @@ export function createMockPaymentGateway({ delayMs = 0 } = {}) {
       return result;
     },
 
+    async refund({ chargeId, amountCents }) {
+      if (delayMs > 0) await new Promise((resolve) => setTimeout(resolve, delayMs));
+      return { status: 'succeeded', refundId: `re_${newId()}`, chargeId, amountCents };
+    },
+
     // For tests: how many times money was actually taken.
     get chargeCount() {
       return chargeCount;

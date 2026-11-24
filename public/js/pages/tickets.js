@@ -32,17 +32,39 @@ async function handlePay(reference, btn) {
   }
 }
 
-async function handleCancel(reference, btn) {
-  if (!confirm('Are you sure you want to cancel this booking?')) return;
+async function handleCancel(b, btn) {
+  let promptMsg = 'Are you sure you want to cancel this booking?';
+  if (b.status === 'paid') {
+    try {
+      const event = await api.getEvent(b.eventId);
+      const daysUntil = (new Date(event.startsAt).getTime() - Date.now()) / (24 * 60 * 60 * 1000);
+      let pct = 0;
+      if (daysUntil >= 7) pct = 100;
+      else if (daysUntil >= 2) pct = 50;
+      const refundCents = Math.floor((b.amountCents * pct) / 100);
+      promptMsg = `Cancel this paid booking?\n\nRefund Policy Preview:\n• Event starts in: ${Math.max(0, daysUntil).toFixed(1)} days\n• Estimated refund: ${pct}% (${formatMoney(refundCents)})\n\nDo you want to confirm cancellation?`;
+    } catch {
+      promptMsg = 'Cancel this paid ticket? Your refund will be calculated automatically by policy.';
+    }
+  }
+
+  if (!confirm(promptMsg)) return;
   btn.disabled = true;
   btn.textContent = 'Cancelling…';
   try {
-    await api.cancelBooking(reference);
+    const res = await api.cancelBooking(b.reference);
+    if (res?.refundCents !== undefined && res.refundCents > 0) {
+      alert(`Booking cancelled! Refund of ${formatMoney(res.refundCents)} (${res.refundPercent}%) was issued.`);
+    } else if (b.status === 'paid') {
+      alert('Booking cancelled. According to the refund policy, no refund was issued because the event is within 48 hours.');
+    } else {
+      alert('Booking has been cancelled.');
+    }
     await loadBookings();
   } catch (err) {
     alert(`Cancellation failed: ${err.message}`);
     btn.disabled = false;
-    btn.textContent = 'Cancel Booking';
+    btn.textContent = b.status === 'paid' ? 'Cancel Ticket' : 'Cancel';
   }
 }
 
@@ -73,15 +95,24 @@ async function loadBookings() {
           ? 'badge-paid'
           : b.status === 'pending'
           ? 'badge-pending'
+          : b.status === 'refunded'
+          ? 'badge-cancelled'
           : 'badge-cancelled';
 
-      const details = el('div', {}, [
+      const detailsChildren = [
         el('h3', { text: `Booking Ref: ${b.reference}` }),
         el('p', { class: 'meta', text: `Quantity: ${b.quantity} ticket(s) · ${formatMoney(b.amountCents)}` }),
         el('p', { class: 'meta', text: `Booked on: ${formatDate(b.createdAt)}` }),
         el('span', { class: `badge ${badgeClass}`, text: b.status.toUpperCase() }),
-      ]);
+      ];
 
+      if (b.status === 'refunded' && b.refundCents !== undefined) {
+        detailsChildren.push(
+          el('p', { class: 'meta', text: `Refunded: ${formatMoney(b.refundCents)} (${b.refundPercent}%)` }),
+        );
+      }
+
+      const details = el('div', {}, detailsChildren);
       const actions = el('div', { style: 'display: flex; gap: 8px; align-items: center;' });
 
       if (b.status === 'pending') {
@@ -89,9 +120,13 @@ async function loadBookings() {
         payBtn.addEventListener('click', () => handlePay(b.reference, payBtn));
 
         const cancelBtn = el('button', { text: 'Cancel' });
-        cancelBtn.addEventListener('click', () => handleCancel(b.reference, cancelBtn));
+        cancelBtn.addEventListener('click', () => handleCancel(b, cancelBtn));
 
         actions.append(payBtn, cancelBtn);
+      } else if (b.status === 'paid') {
+        const cancelBtn = el('button', { class: 'secondary', text: 'Cancel Ticket' });
+        cancelBtn.addEventListener('click', () => handleCancel(b, cancelBtn));
+        actions.append(cancelBtn);
       }
 
       listEl.append(el('div', { class: 'ticket-item' }, [details, actions]));

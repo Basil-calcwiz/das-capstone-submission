@@ -98,7 +98,7 @@ for (const [repoName, makeRepo] of [
       const res2 = await call('POST', '/api/auth/signup', {
         body: { email: 'ADA@example.com', password: 'password123', name: 'Ada Copy' },
       });
-      assert.equal(res2.status, 400);
+      assert.equal(res2.status, 409);
       assert.equal(res2.data.error.code, 'EMAIL_TAKEN');
     });
 

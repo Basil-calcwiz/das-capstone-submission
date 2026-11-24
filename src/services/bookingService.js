@@ -9,6 +9,7 @@
 import { assertTransition } from '../domain/bookingStateMachine.js';
 import { DomainError } from '../domain/errors.js';
 import { newId, referenceCode } from '../domain/ids.js';
+import { calculateRefund } from '../domain/refundPolicy.js';
 import { requireQuantity, requireText, soldOutError } from '../domain/validation.js';
 import { requireActor } from './eventService.js';
 
@@ -17,7 +18,13 @@ function toPublicBooking(booking) {
   return visible;
 }
 
-export function createBookingService({ repository, paymentGateway, now = () => new Date() }) {
+export function createBookingService({
+  repository,
+  paymentGateway,
+  waitlistService,
+  allowPaidCancellation = false,
+  now = () => new Date(),
+}) {
   async function getOwnBooking(actorId, reference) {
     const booking = await repository.findBookingByReference(String(reference).toUpperCase());
     if (!booking) throw new DomainError('NOT_FOUND', 'Booking not found');
@@ -113,15 +120,79 @@ export function createBookingService({ repository, paymentGateway, now = () => n
 
     async cancel(actorId, reference) {
       const booking = await getOwnBooking(requireActor(actorId), reference);
-      assertTransition(booking.status, 'cancelled');
-      if (booking.status !== 'pending') {
-        // Cancelling a paid booking means a refund. That arrives in Build 8.
+
+      if (booking.status === 'paid' && !allowPaidCancellation) {
         throw new DomainError('INVALID_STATE', 'Only unpaid bookings can be cancelled for now');
       }
 
-      await repository.releaseSeats(booking.tierId, booking.quantity);
-      const cancelled = { ...booking, status: 'cancelled', cancelledAt: now().toISOString() };
-      return toPublicBooking(await repository.updateBooking(cancelled));
+      if (booking.status === 'cancelled' || booking.status === 'refunded') {
+        throw new DomainError('INVALID_TRANSITION', 'Booking is already cancelled or refunded');
+      }
+
+      const currentTime = now();
+      const cancelledAt = currentTime.toISOString();
+
+      if (booking.status === 'pending') {
+        assertTransition(booking.status, 'cancelled');
+        const transitioned = await repository.transitionBookingStatus(
+          booking.reference,
+          'pending',
+          'cancelled',
+          { cancelledAt },
+        );
+        if (!transitioned) {
+          throw new DomainError('INVALID_STATE', 'Booking status was modified concurrently');
+        }
+        await repository.releaseSeats(booking.tierId, booking.quantity);
+        if (waitlistService) {
+          await waitlistService.offerNextSeats(booking.tierId);
+        }
+        return toPublicBooking({ ...booking, status: 'cancelled', cancelledAt });
+      }
+
+      if (booking.status === 'paid') {
+        const event = await repository.findEvent(booking.eventId);
+        const { refundCents, percent } = calculateRefund({
+          amountCents: booking.amountCents,
+          startsAt: event.startsAt,
+          now: currentTime,
+        });
+
+        const targetStatus = refundCents > 0 ? 'refunded' : 'cancelled';
+        assertTransition('paid', targetStatus);
+
+        const transitioned = await repository.transitionBookingStatus(
+          booking.reference,
+          'paid',
+          targetStatus,
+          { cancelledAt },
+        );
+        if (!transitioned) {
+          throw new DomainError('INVALID_STATE', 'Booking status was modified concurrently');
+        }
+
+        if (refundCents > 0 && paymentGateway && paymentGateway.refund && booking.chargeId) {
+          await paymentGateway.refund({
+            chargeId: booking.chargeId,
+            amountCents: refundCents,
+          });
+        }
+
+        await repository.releaseSeats(booking.tierId, booking.quantity);
+        if (waitlistService) {
+          await waitlistService.offerNextSeats(booking.tierId);
+        }
+
+        return toPublicBooking({
+          ...booking,
+          status: targetStatus,
+          cancelledAt,
+          refundCents,
+          refundPercent: percent,
+        });
+      }
+
+      throw new DomainError('INVALID_TRANSITION', `Cannot cancel a ${booking.status} booking`);
     },
   };
 }

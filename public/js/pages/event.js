@@ -1,4 +1,5 @@
 import * as api from '../api.js';
+import { isLoggedIn } from '../session.js';
 import { el, clear, formatMoney, formatDate, formatCountdown } from '../ui.js';
 
 const page = document.querySelector('#page');
@@ -37,6 +38,107 @@ async function showEvent(notice) {
   );
 }
 
+function waitlistSection(event, tier, message) {
+  const container = el('div', { class: 'waitlist-box', style: 'display: flex; flex-direction: column; gap: 6px;' });
+
+  async function checkWaitlist() {
+    if (!isLoggedIn()) {
+      const joinBtn = el('button', { class: 'secondary', text: 'Join waitlist' });
+      joinBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        location.href = '/login';
+      });
+      clear(container);
+      container.append(joinBtn);
+      return;
+    }
+
+    try {
+      const entry = await api.getWaitlistStatus(tier.id);
+      clear(container);
+
+      if (!entry || entry.status === 'expired') {
+        const joinBtn = el('button', { class: 'secondary', text: 'Join waitlist' });
+        joinBtn.addEventListener('click', async (e) => {
+          e.preventDefault();
+          joinBtn.disabled = true;
+          joinBtn.textContent = 'Joining…';
+          try {
+            await api.joinWaitlist({ tierId: tier.id, quantity: 1 });
+            message.textContent = 'You have joined the waitlist! If a seat frees up, it will be offered to you.';
+            await checkWaitlist();
+          } catch (err) {
+            message.textContent = err.message;
+            joinBtn.disabled = false;
+            joinBtn.textContent = 'Join waitlist';
+          }
+        });
+        container.append(joinBtn);
+      } else if (entry.status === 'offered') {
+        const countdownEl = el('span', { class: 'countdown', role: 'timer' });
+        const acceptBtn = el('button', { class: 'primary', text: 'Accept offer' });
+
+        const expiresAt = new Date(entry.offerExpiresAt).getTime();
+        function updateTimer() {
+          const remainingSecs = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+          if (remainingSecs <= 0) {
+            countdownEl.textContent = 'Offer expired';
+            acceptBtn.disabled = true;
+          } else {
+            countdownEl.textContent = `Offer held for ${formatCountdown(remainingSecs)}`;
+          }
+        }
+        updateTimer();
+        const timerId = setInterval(updateTimer, 1000);
+
+        acceptBtn.addEventListener('click', async (e) => {
+          e.preventDefault();
+          clearInterval(timerId);
+          acceptBtn.disabled = true;
+          acceptBtn.textContent = 'Accepting…';
+          try {
+            await api.acceptWaitlistOffer(entry.id);
+            const booking = await api.createBooking({ tierId: tier.id, quantity: entry.quantity });
+            showCheckout(event, tier, booking);
+          } catch (err) {
+            message.textContent = `Could not accept offer: ${err.message}`;
+            acceptBtn.disabled = false;
+            acceptBtn.textContent = 'Accept offer';
+          }
+        });
+
+        const offerBox = el('div', { class: 'offer-box', style: 'display: flex; gap: 8px; align-items: center;' }, [
+          el('span', { class: 'badge badge-paid', text: 'Seat Offered!' }),
+          countdownEl,
+          acceptBtn,
+        ]);
+        container.append(offerBox);
+      } else if (entry.status === 'waiting') {
+        container.append(
+          el('span', { class: 'badge', text: 'On waitlist (Waiting for freed seat)' }),
+        );
+      }
+    } catch {
+      const joinBtn = el('button', { class: 'secondary', text: 'Join waitlist' });
+      joinBtn.addEventListener('click', async (e) => {
+        e.preventDefault();
+        try {
+          await api.joinWaitlist({ tierId: tier.id, quantity: 1 });
+          message.textContent = 'You have joined the waitlist!';
+          joinBtn.disabled = true;
+        } catch (err) {
+          message.textContent = err.message;
+        }
+      });
+      clear(container);
+      container.append(joinBtn);
+    }
+  }
+
+  checkWaitlist();
+  return container;
+}
+
 function tierRow(event, tier) {
   const soldOut = tier.seatsLeft === 0;
   const max = Math.min(10, tier.seatsLeft);
@@ -44,7 +146,7 @@ function tierRow(event, tier) {
   const message = el('p', { role: 'alert', class: 'error', text: '' });
 
   const input = el('input', { id: inputId, name: 'quantity', type: 'number', min: 1, max, value: 1, disabled: soldOut });
-  const button = el('button', { type: 'submit', class: 'primary', disabled: soldOut, text: soldOut ? 'Sold out' : 'Book' });
+  const button = el('button', { type: 'submit', class: 'primary', disabled: soldOut, text: 'Book' });
 
   const form = el('form', { class: 'tier-form' }, [
     el('label', { for: inputId, text: 'Quantity' }),
@@ -84,7 +186,7 @@ function tierRow(event, tier) {
         ? el('p', { class: 'badge badge-soldout', text: 'Sold out' })
         : el('p', { class: 'meta', text: `${tier.seatsLeft} seats left` }),
     ]),
-    form,
+    soldOut ? waitlistSection(event, tier, message) : form,
     message,
   ]);
 }

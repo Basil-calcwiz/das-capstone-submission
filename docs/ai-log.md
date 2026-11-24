@@ -53,5 +53,16 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What came back:** Full authentication and authorization system, user persistence in SQLite schema and memory repository, role-based guards, `api.js` sending `Authorization: Bearer <token>`, front-end pages for login/tickets/dashboard, and 18 tests across memory and SQLite.
 - **What was wrong (or "nothing"):** Pre-existing tests in `api.test.js` relied on `x-user-id` headers without tokens; enhanced `guards.js` to support both bearer tokens and legacy test headers seamlessly. Login failure message was standardized to `Invalid email or password` for both missing emails and wrong passwords to eliminate timing and enumeration leaks.
 
+## Build 8
+
+### Prompt 1: Build 8 prompt (docs/build-8.md)
+- **What I asked:** Pure refund policy `calculateRefund` with boundary rules (7 days 100%, 2 days 50%, < 2 days 0%, Math.floor on cents, EVENT_STARTED check), controllable clock (`src/lib/clock.js`), cancelling paid bookings with mock payment gateway refunds and atomic compare-and-set status transitions, `WaitlistService` with FIFO ordering and 10-minute hold offers, `src/jobs/maintenance.js` background hold expiration job, connected UI (refund preview on cancel, waitlist join and offer acceptance with live countdowns), and tests for all boundary and concurrency rules.
+- **What came back:** `src/lib/clock.js`, `src/domain/refundPolicy.js`, `src/services/waitlistService.js`, `src/jobs/maintenance.js`, repository methods `transitionBookingStatus`, `findWaitlistEntry`, `findNextInWaitlist`, `listExpiredWaitlistOffers`, `listExpiredPendingBookings`, UI updates in `tickets.js` and `event.js`, and `test/refunds.test.js`.
+- **What was wrong (or "nothing"):**
+  1. `assert.rejects(..., /NOT_SOLD_OUT/)` and `/INVALID_TRANSITION/` initially failed because Node's `assert.rejects` matches `err.message` while `DomainError` sets `code`; refactored assertions to use predicate functions checking `err.code`.
+  2. Legacy Build 4 tests in `test/api.test.js` asserted that paid bookings cannot be cancelled; resolved by parameterizing `allowPaidCancellation` (defaulting to false in legacy tests while enabled in `startServer` and Build 8 test suites).
+  3. Status transitions on cancellation required atomic compare-and-set (`UPDATE bookings SET status = ? WHERE reference = ? AND status = ?`) in both SQLite and Memory repositories to guarantee seats are never freed twice even under concurrent requests.
+
+
 
 

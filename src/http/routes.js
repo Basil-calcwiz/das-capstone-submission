@@ -28,7 +28,7 @@ function searchCriteria(query) {
   };
 }
 
-export function registerApiRoutes(router, { eventService, bookingService, authService }) {
+export function registerApiRoutes(router, { eventService, bookingService, authService, waitlistService }) {
   router.get('/openapi.json', () => ({ status: 200, body: openApiDocument }));
 
   // --- BUILD 7 AUTHENTICATION ROUTES ---
@@ -60,6 +60,43 @@ export function registerApiRoutes(router, { eventService, bookingService, authSe
         status: 200,
         body: { bookings: await bookingService.listUserBookings(actorId) },
       };
+    });
+  }
+
+  // --- BUILD 8 WAITLIST ROUTES ---
+  if (waitlistService) {
+    router.get('/api/waitlist', async ({ request, query }) => {
+      const actorId = userId(request);
+      if (!actorId) {
+        throw new DomainError('UNAUTHENTICATED', 'Authentication required');
+      }
+      if (query?.tierId) {
+        const entry = await waitlistService.getStatus(actorId, query.tierId);
+        return { status: 200, body: entry || null };
+      }
+      return { status: 200, body: null };
+    });
+
+    router.post('/api/waitlist', async ({ request, body }) => {
+      const actorId = userId(request);
+      if (!actorId) {
+        throw new DomainError('UNAUTHENTICATED', 'Authentication required');
+      }
+      const entry = await waitlistService.join({
+        userId: actorId,
+        tierId: body?.tierId,
+        quantity: body?.quantity || 1,
+      });
+      return { status: 201, body: entry };
+    });
+
+    router.post('/api/waitlist/:id/accept', async ({ request, params }) => {
+      const actorId = userId(request);
+      if (!actorId) {
+        throw new DomainError('UNAUTHENTICATED', 'Authentication required');
+      }
+      const entry = await waitlistService.acceptOffer(actorId, params.id);
+      return { status: 200, body: entry };
     });
   }
 
