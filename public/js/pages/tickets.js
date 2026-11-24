@@ -133,12 +133,42 @@ async function loadBookings() {
             }
             clear(qrBox);
             renderQrCode(qrBox, token, { size: 160 });
+            const shareBtn = el('button', {
+              style: 'background: #25D366; color: #fff; border: 1px solid #1ebe5d; border-radius: 6px; padding: 6px 12px; font-size: 12px; margin-top: 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;',
+              text: '📱 Share on WhatsApp / SMS',
+            });
+
+            shareBtn.addEventListener('click', async (e) => {
+              e.preventDefault();
+              let shareText = `🎟️ Event Ticket Confirmation\nRef: ${b.reference}\nQuantity: ${b.quantity} ticket(s)\nStatus: ${b.status.toUpperCase()}\n\nPresent this at the door for entry!`;
+              try {
+                const event = await api.getEvent(b.eventId);
+                shareText = `🎟️ Ticket Confirmation: ${event.title}\n📅 Date: ${formatDate(event.startsAt)}\n📍 Venue: ${event.venue}, ${event.city}\n🔖 Ref: ${b.reference}\n🎫 Quantity: ${b.quantity} ticket(s)\n\nShow this ticket reference at the entrance!`;
+              } catch {}
+
+              if (navigator.share) {
+                try {
+                  await navigator.share({
+                    title: 'My Event Ticket',
+                    text: shareText,
+                  });
+                  return;
+                } catch {
+                  // User dismissed share dialog
+                }
+              }
+
+              const waUrl = `https://wa.me/?text=${encodeURIComponent(shareText)}`;
+              window.open(waUrl, '_blank', 'noopener,noreferrer');
+            });
+
             qrBox.append(
               el('p', {
                 class: 'meta',
                 style: 'font-size: 11px; margin-top: 4px; text-align: center;',
                 text: b.status === 'checked_in' ? 'Ticket Checked In' : 'Scan for entry at door',
               }),
+              shareBtn,
             );
           } catch {
             qrBox.textContent = '';

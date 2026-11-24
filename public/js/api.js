@@ -155,6 +155,13 @@ export async function checkInTicket({ token, eventId }) {
   });
 }
 
+export async function checkInBatch({ items = [] } = {}) {
+  return await request('/api/checkin/batch', {
+    method: 'POST',
+    body: { items },
+  });
+}
+
 // --- ORGANIZER OPERATIONS ---
 
 export async function createEvent({ title, city, venue = '', startsAt }) {

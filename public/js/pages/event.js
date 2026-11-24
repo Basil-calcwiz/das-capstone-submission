@@ -197,15 +197,45 @@ function showCheckout(event, tier, booking) {
 
   const timer = el('p', { class: 'countdown', role: 'timer', text: '' });
   const errorBox = el('p', { role: 'alert', class: 'error', text: '' });
-  const select = el('select', { id: 'card', name: 'card' }, [
-    el('option', { value: 'tok_success', text: 'Test card that works' }),
-    el('option', { value: 'tok_declined', text: 'Test card that is declined' }),
+  const hintBox = el('div', {
+    class: 'meta',
+    style: 'margin: 8px 0; padding: 10px; background: #eef3f4; border-radius: 8px; font-size: 13px;',
+    text: 'Pay securely using any Nigerian or international payment channel.',
+  });
+
+  const select = el('select', { id: 'card', name: 'card', style: 'width: 100%; max-width: 380px;' }, [
+    el('option', { value: 'tok_success', text: '💳 Card (Mastercard / Visa) — Works' }),
+    el('option', { value: 'tok_verve_success', text: '💳 Verve Card (Local Nigerian Debit) — Works' }),
+    el('option', { value: 'tok_bank_transfer', text: '🏦 Dynamic Bank Transfer (Wema / Access / GTBank)' }),
+    el('option', { value: 'tok_ussd_success', text: '📱 USSD (*737# / *894# / *901#)' }),
+    el('option', { value: 'tok_declined', text: '❌ Test Card (Simulated Decline)' }),
+    el('option', { value: 'tok_verve_declined', text: '❌ Verve Card (Declined by Issuer)' }),
   ]);
+
+  function updateHint() {
+    const val = select.value;
+    if (val === 'tok_bank_transfer') {
+      hintBox.innerHTML = `<strong>Simulated Nigerian Bank Transfer:</strong><br>Bank: <em>Wema Bank / ALAT</em><br>Account: <strong>990${booking.reference.charCodeAt(0)}28472</strong><br>Beneficiary: <em>Event Ticketing NG</em><br><small>Click below to simulate transfer confirmation.</small>`;
+      payButton.textContent = `I have sent ${formatMoney(booking.amountCents)}`;
+    } else if (val === 'tok_ussd_success') {
+      hintBox.innerHTML = `<strong>Simulated Nigerian USSD:</strong><br>Dial: <code>*737*2*${Math.round(booking.amountCents / 100)}*${booking.reference}#</code> on your phone.<br><small>Click below to simulate mobile PIN confirmation.</small>`;
+      payButton.textContent = `Confirm USSD Payment (${formatMoney(booking.amountCents)})`;
+    } else if (val === 'tok_verve_success') {
+      hintBox.textContent = 'Verve 3DSecure SafeToken: Instant local Nigerian debit settlement.';
+      payButton.textContent = `Pay ${formatMoney(booking.amountCents)} with Verve`;
+    } else {
+      hintBox.textContent = 'Test simulation: No real money will be charged.';
+      payButton.textContent = `Pay ${formatMoney(booking.amountCents)}`;
+    }
+  }
+
+  select.addEventListener('change', updateHint);
   const payButton = el('button', { type: 'submit', class: 'primary', text: `Pay ${formatMoney(booking.amountCents)}` });
 
-  const form = el('form', { class: 'pay-form' }, [
-    el('label', { for: 'card', text: 'Payment method (test only, no real cards)' }),
+  const form = el('form', { class: 'pay-form', style: 'display: flex; flex-direction: column; gap: 8px; align-items: flex-start;' }, [
+    el('label', { for: 'card', text: 'Choose Payment Method (Nigerian & International channels)' }),
     select,
+    hintBox,
     payButton,
   ]);
 

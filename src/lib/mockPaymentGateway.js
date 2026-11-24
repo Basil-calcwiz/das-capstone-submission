@@ -15,6 +15,17 @@ import { newId } from '../domain/ids.js';
 
 export const SUCCESS_TOKEN = 'tok_success';
 export const DECLINED_TOKEN = 'tok_declined';
+export const VERVE_SUCCESS_TOKEN = 'tok_verve_success';
+export const VERVE_DECLINED_TOKEN = 'tok_verve_declined';
+export const BANK_TRANSFER_TOKEN = 'tok_bank_transfer';
+export const USSD_SUCCESS_TOKEN = 'tok_ussd_success';
+
+const SUCCEEDED_TOKENS = new Set([
+  SUCCESS_TOKEN,
+  VERVE_SUCCESS_TOKEN,
+  BANK_TRANSFER_TOKEN,
+  USSD_SUCCESS_TOKEN,
+]);
 
 export function createMockPaymentGateway({ delayMs = 0 } = {}) {
   const chargesByKey = new Map();
@@ -27,8 +38,11 @@ export function createMockPaymentGateway({ delayMs = 0 } = {}) {
       const previous = chargesByKey.get(idempotencyKey);
       if (previous) return previous;
 
-      if (paymentToken !== SUCCESS_TOKEN) {
-        return { status: 'declined', reason: 'Card declined' };
+      if (!SUCCEEDED_TOKENS.has(paymentToken)) {
+        return {
+          status: 'declined',
+          reason: paymentToken === VERVE_DECLINED_TOKEN ? 'Verve card declined by issuer' : 'Card declined',
+        };
       }
 
       chargeCount += 1;

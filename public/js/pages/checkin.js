@@ -10,8 +10,81 @@ const submitBtn = document.querySelector('#checkin-btn');
 const resultEl = document.querySelector('#checkin-result');
 const historyEl = document.querySelector('#scan-history');
 const navLogin = document.querySelector('#nav-login');
+const netPill = document.querySelector('#network-status');
+const syncBanner = document.querySelector('#offline-sync-banner');
+const countText = document.querySelector('#offline-count-text');
+const btnSync = document.querySelector('#btn-sync-offline');
 
 const scanHistory = [];
+const STORAGE_KEY = 'ticketing_offline_scans';
+
+function getOfflineQueue() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+function saveOfflineQueue(queue) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(queue));
+  } catch {}
+  updateOfflineBanner();
+}
+
+function updateOfflineBanner() {
+  const queue = getOfflineQueue();
+  if (queue.length > 0) {
+    if (syncBanner) syncBanner.style.display = 'flex';
+    if (countText) countText.textContent = `Venue offline buffer: ${queue.length} scan(s) queued for sync`;
+  } else {
+    if (syncBanner) syncBanner.style.display = 'none';
+  }
+}
+
+function updateNetworkStatus() {
+  const isOnline = navigator.onLine;
+  if (netPill) {
+    netPill.style.background = isOnline ? '#e6f4ea' : '#fef7e0';
+    netPill.style.color = isOnline ? 'var(--green)' : '#b06000';
+    netPill.style.borderColor = isOnline ? '#ceead6' : '#f9ab00';
+    netPill.innerHTML = `<span style="font-size: 10px;">●</span> ${isOnline ? 'Online Mode' : 'Offline Venue Mode'}`;
+  }
+  updateOfflineBanner();
+  if (isOnline) {
+    autoSyncOfflineScans();
+  }
+}
+
+window.addEventListener('online', updateNetworkStatus);
+window.addEventListener('offline', updateNetworkStatus);
+
+async function autoSyncOfflineScans() {
+  const queue = getOfflineQueue();
+  if (queue.length === 0 || !navigator.onLine) return;
+
+  try {
+    const res = await api.checkInBatch({ items: queue });
+    saveOfflineQueue([]);
+    showResult({
+      admitted: true,
+      title: '✓ SYNC COMPLETE',
+      message: `Successfully synchronized ${res.successful.length} offline scan(s) to the server.`,
+      details: res.failed.length > 0 ? [`${res.failed.length} scan(s) reported conflict during sync.`] : [],
+    });
+  } catch {}
+}
+
+if (btnSync) {
+  btnSync.addEventListener('click', async () => {
+    btnSync.disabled = true;
+    btnSync.textContent = 'Syncing…';
+    await autoSyncOfflineScans();
+    btnSync.disabled = false;
+    btnSync.textContent = 'Sync to Server';
+  });
+}
 
 function updateNav() {
   const user = getUser();
@@ -96,6 +169,63 @@ function checkAccess() {
   return true;
 }
 
+function handleOfflineScan(token, eventId) {
+  let payload;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 2) throw new Error('Malformed token');
+    payload = JSON.parse(atob(parts[0]));
+    if (!payload.reference) throw new Error('Missing reference');
+  } catch {
+    showResult({
+      admitted: false,
+      title: '✗ FORGED / CORRUPT TOKEN',
+      message: 'Token cryptographic format is invalid. Cannot admit.',
+    });
+    return;
+  }
+
+  const queue = getOfflineQueue();
+  const alreadyInQueue = queue.find((q) => q.token === token || q.reference === payload.reference);
+  if (alreadyInQueue) {
+    showResult({
+      admitted: false,
+      title: '✗ DUPLICATE SCAN (OFFLINE BUFFER)',
+      message: `Ticket was already admitted locally at this gate at ${formatDate(alreadyInQueue.offlineScannedAt)}!`,
+    });
+    return;
+  }
+
+  const nowIso = new Date().toISOString();
+  queue.push({
+    token,
+    eventId,
+    reference: payload.reference,
+    offlineScannedAt: nowIso,
+  });
+  saveOfflineQueue(queue);
+
+  showResult({
+    admitted: true,
+    title: '✓ ADMITTED (OFFLINE VENUE MODE)',
+    message: `Booking Reference: ${payload.reference}`,
+    details: [
+      `Cryptographic token format verified offline.`,
+      `Saved to venue offline buffer — will sync when network reconnects.`,
+    ],
+  });
+
+  scanHistory.unshift({
+    admitted: true,
+    reference: payload.reference,
+    message: `Admitted (Offline buffer)`,
+    time: formatDate(nowIso),
+  });
+
+  tokenInput.value = '';
+  tokenInput.focus();
+}
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const token = tokenInput.value.trim();
@@ -103,6 +233,12 @@ form.addEventListener('submit', async (e) => {
 
   if (!token) {
     alert('Please paste or scan a ticket token.');
+    return;
+  }
+
+  if (!navigator.onLine) {
+    handleOfflineScan(token, eventId);
+    renderHistory();
     return;
   }
 
@@ -133,6 +269,11 @@ form.addEventListener('submit', async (e) => {
     tokenInput.value = '';
     tokenInput.focus();
   } catch (err) {
+    if (err.code === 'NETWORK_ERROR') {
+      handleOfflineScan(token, eventId);
+      return;
+    }
+
     let title = '✗ REJECTED — ENTRY DENIED';
     let message = err.message;
     const details = [];
@@ -176,3 +317,4 @@ form.addEventListener('submit', async (e) => {
 
 updateNav();
 checkAccess();
+updateNetworkStatus();

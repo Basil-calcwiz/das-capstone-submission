@@ -72,6 +72,14 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
   1. **Race Condition in Door Check-in (The Double-Scan Bug):** A naive implementation reads the booking from the database, checks `if (booking.status === 'paid')`, and then writes `UPDATE bookings SET status = 'checked_in'`. If two attendees present copies of the same QR code to two different staff members at the door at the exact same millisecond, both requests read `status === 'paid'` before either writes, and both admit the attendee (two people entering on one ticket!). Fixed by enforcing single atomic SQL conditional updates: `UPDATE bookings SET status = 'checked_in', checked_in_at = ? WHERE reference = ? AND status = 'paid'` and inspecting `changes === 1`. Exactly one request wins, and the other immediately fails with `DUPLICATE_SCAN`.
   2. **QR Payload Privacy Leak:** Initial drafts of ticket tokens frequently bundle attendee email and name for convenience; however, QR codes displayed on screens or printed on badges can be photographed by bystanders. Storing any PII in the QR code leaks personal data. Fixed by restricting the payload strictly to `{ reference, issuedAt }`.
 
+## Nigerian Localization & Venue Resilience
+
+### Prompt 1: Nigerian payment methods, venue network resilience, and ticket sharing
+- **What I asked:** Localize payment simulation for the Nigerian market (Verve debit cards, Dynamic Bank Transfer with simulated account numbers, and USSD dial strings), add native WhatsApp and Web Share ticket distribution on `tickets.html`, seed culturally authentic Nigerian events across Lagos, Abuja, Ibadan, Port Harcourt, and Enugu, and implement offline door check-in resilience with an in-browser scan buffer and `POST /api/checkin/batch` server synchronization when venue connectivity returns.
+- **What came back:** Extensions to `src/lib/mockPaymentGateway.js` for Verve, USSD and bank transfer tokens, interactive checkout tabs in `public/js/pages/event.js`, WhatsApp direct-to-chat sharing in `public/js/pages/tickets.js`, `checkInBatch` domain logic in `src/services/checkinService.js` and `src/http/routes.js`, offline buffer and network status detection in `public/js/pages/checkin.js`, updated seeds in `scripts/seed.js` and `public/js/mockData.js`, and test suites verifying batch synchronization and payment simulation.
+- **What was wrong (or "nothing"):** Offline check-in initially relied solely on `navigator.onLine`; however, mobile browsers inside crowded venue halls often appear connected while HTTP requests hang or fail due to cellular packet loss. Added an automatic fallback that catches `NETWORK_ERROR` exceptions during check-in fetch calls and seamlessly redirects them into the venue's local offline buffer without failing the attendee at the door.
+
+
 
 
 

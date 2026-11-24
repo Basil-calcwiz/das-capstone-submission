@@ -74,4 +74,49 @@ export class CheckinService {
 
     throw new DomainError('INVALID_STATE', `Cannot check in a ${booking.status} ticket`);
   }
+
+  /**
+   * Process a batch of offline-queued ticket check-ins (e.g. after network reconnection at venue).
+   *
+   * @param {object} params
+   * @param {string} params.actorRole
+   * @param {Array<{ token: string, eventId?: string, offlineScannedAt?: string }>} params.items
+   * @returns {Promise<{ processed: number, successful: Array<object>, failed: Array<object> }>}
+   */
+  async checkInBatch({ actorRole, items = [] } = {}) {
+    if (actorRole !== 'staff' && actorRole !== 'organizer') {
+      throw new DomainError('FORBIDDEN', 'Only staff or organizers can sync offline check-ins');
+    }
+
+    const successful = [];
+    const failed = [];
+
+    for (const item of items) {
+      try {
+        const result = await this.checkIn({
+          actorRole,
+          token: item.token,
+          eventId: item.eventId,
+        });
+        successful.push({
+          ...result,
+          offlineScannedAt: item.offlineScannedAt,
+        });
+      } catch (err) {
+        failed.push({
+          token: item.token,
+          code: err.code || 'ERROR',
+          message: err.message,
+          details: err.details,
+          offlineScannedAt: item.offlineScannedAt,
+        });
+      }
+    }
+
+    return {
+      processed: items.length,
+      successful,
+      failed,
+    };
+  }
 }

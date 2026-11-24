@@ -31,6 +31,14 @@ const EVENTS = [
     event: { title: 'Ibadan Book Fair', city: 'Ibadan', venue: 'University of Ibadan', startsAt: '2027-02-06T10:00:00Z' },
     tiers: [{ name: 'Free entry', priceCents: 0, capacity: 500 }],
   },
+  {
+    event: { title: 'Port Harcourt Tech Safari', city: 'Port Harcourt', venue: 'Hotel Presidential', startsAt: '2027-02-20T10:00:00Z' },
+    tiers: [{ name: 'General Pass', priceCents: 600000, capacity: 150 }],
+  },
+  {
+    event: { title: 'Enugu Innovation & Tech Summit', city: 'Enugu', venue: 'The Dome Event Centre', startsAt: '2027-03-05T09:00:00Z' },
+    tiers: [{ name: 'Standard Delegate', priceCents: 500000, capacity: 200 }],
+  },
 ];
 
 const repository = createSqliteRepository({ path: DATABASE_PATH });

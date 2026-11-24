@@ -218,6 +218,30 @@ export function registerApiRoutes(
 
       return { status: 200, body: result };
     });
+
+    router.post('/api/checkin/batch', async ({ request, body }) => {
+      const authUser = getUserFromRequest(request);
+      const actorId = userId(request);
+      if (!actorId && !authUser) {
+        throw new DomainError('UNAUTHENTICATED', 'Authentication required');
+      }
+
+      const role =
+        authUser?.role ||
+        (actorId?.startsWith('staff')
+          ? 'staff'
+          : actorId?.startsWith('org')
+          ? 'organizer'
+          : 'attendee');
+
+      const items = Array.isArray(body?.items) ? body.items : [];
+      const result = await checkinService.checkInBatch({
+        actorRole: role,
+        items,
+      });
+
+      return { status: 200, body: result };
+    });
   }
 
   return router;

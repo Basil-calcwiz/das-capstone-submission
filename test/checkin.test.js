@@ -224,6 +224,27 @@ for (const [repoName, makeRepo] of [
 
       repo.close();
     });
+
+    it('S15+: checkInBatch synchronizes multiple offline-buffered scans', async () => {
+      const repo = makeRepo();
+      const { booking, token, checkinService } = await setupEventAndBooking({ repo });
+
+      const batchResult = await checkinService.checkInBatch({
+        actorRole: 'staff',
+        items: [
+          { token, offlineScannedAt: '2026-12-15T18:00:00.000Z' },
+          { token: 'invalid.token.string', offlineScannedAt: '2026-12-15T18:01:00.000Z' },
+        ],
+      });
+
+      assert.equal(batchResult.processed, 2);
+      assert.equal(batchResult.successful.length, 1);
+      assert.equal(batchResult.successful[0].reference, booking.reference);
+      assert.equal(batchResult.failed.length, 1);
+      assert.equal(batchResult.failed[0].code, 'INVALID_TOKEN');
+
+      repo.close();
+    });
   });
 }
 
@@ -269,5 +290,44 @@ describe('Build 9: Security Headers & Rate Limiting', () => {
     // Advance past window (61 seconds)
     fakeTime += 61000;
     assert.equal(limiter.check(ip), true);
+  });
+});
+
+describe('Nigerian Payment Methods (Mock Gateway)', () => {
+  it('charges successfully with Verve, Bank Transfer, and USSD tokens', async () => {
+    const gateway = createMockPaymentGateway();
+
+    // Verve Card Success
+    const resVerve = await gateway.charge({
+      amountCents: 500000,
+      paymentToken: 'tok_verve_success',
+      idempotencyKey: 'verve-1',
+    });
+    assert.equal(resVerve.status, 'succeeded');
+
+    // Bank Transfer Success
+    const resTransfer = await gateway.charge({
+      amountCents: 1500000,
+      paymentToken: 'tok_bank_transfer',
+      idempotencyKey: 'transfer-1',
+    });
+    assert.equal(resTransfer.status, 'succeeded');
+
+    // USSD Success
+    const resUssd = await gateway.charge({
+      amountCents: 200000,
+      paymentToken: 'tok_ussd_success',
+      idempotencyKey: 'ussd-1',
+    });
+    assert.equal(resUssd.status, 'succeeded');
+
+    // Verve Card Declined
+    const resDeclined = await gateway.charge({
+      amountCents: 500000,
+      paymentToken: 'tok_verve_declined',
+      idempotencyKey: 'verve-2',
+    });
+    assert.equal(resDeclined.status, 'declined');
+    assert.equal(resDeclined.reason, 'Verve card declined by issuer');
   });
 });

@@ -52,4 +52,13 @@ export const mockEvents = [
     status: 'published',
     tiers: [tier('tier-concert-ga', 'General admission', 1200000, 50, 50)],
   },
+  {
+    id: 'evt-enugu-summit',
+    title: 'Enugu Innovation & Tech Summit',
+    city: 'Enugu',
+    venue: 'The Dome Event Centre',
+    startsAt: '2027-01-23T09:30:00Z',
+    status: 'published',
+    tiers: [tier('tier-enugu-standard', 'Standard Delegate', 500000, 150, 45)],
+  },
 ];
