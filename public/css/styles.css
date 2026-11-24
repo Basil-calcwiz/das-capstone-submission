@@ -59,3 +59,16 @@ button:disabled { background: var(--line); border-color: var(--line); color: var
 #checkout { margin-top: 24px; border-color: var(--green); }
 #checkout:empty { display: none; }
 .countdown { font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.nav-links { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+.nav-links a { color: #fff; text-decoration: none; font-size: 0.95rem; }
+.form-card { max-width: 480px; margin: 24px auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+.form-card form { display: flex; flex-direction: column; gap: 16px; }
+.tabs { display: flex; gap: 8px; margin-bottom: 16px; border-bottom: 1px solid var(--line); padding-bottom: 8px; }
+.tab-btn { background: none; border: none; font-weight: 700; padding: 8px 12px; cursor: pointer; color: var(--muted); }
+.tab-btn.active { color: var(--green); border-bottom: 2px solid var(--green); }
+.badge-paid { background: var(--green); color: #fff; }
+.badge-pending { background: #e37400; color: #fff; }
+.badge-cancelled { background: var(--line); color: var(--muted); }
+.ticket-item { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; padding: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; }
+.qr-container { padding: 8px; background: #fff; display: inline-block; border-radius: 8px; border: 1px solid var(--line); }

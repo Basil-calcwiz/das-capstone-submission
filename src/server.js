@@ -6,6 +6,7 @@ import { createMockPaymentGateway } from './lib/mockPaymentGateway.js';
 import { createSqliteRepository } from './repositories/sqlite.js';
 import { createBookingService } from './services/bookingService.js';
 import { createEventService } from './services/eventService.js';
+import { AuthService } from './services/authService.js';
 import { DATABASE_PATH, PORT } from './config.js';
 
 // The one place where the layers are wired together. Tests call this too, and
@@ -15,9 +16,10 @@ export function createTicketingServer({
   repository = createSqliteRepository(),
   paymentGateway = createMockPaymentGateway(),
 } = {}) {
+  const authService = new AuthService(repository);
   const eventService = createEventService({ repository });
   const bookingService = createBookingService({ repository, paymentGateway });
-  const router = registerApiRoutes(new Router(), { eventService, bookingService });
+  const router = registerApiRoutes(new Router(), { eventService, bookingService, authService });
   return createAppServer({ router });
 }
 

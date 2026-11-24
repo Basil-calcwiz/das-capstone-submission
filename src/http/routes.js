@@ -1,10 +1,15 @@
 // API routes. Each handler only translates HTTP into a service call and the
 // result back into HTTP. No business rules here.
 
+import { DomainError } from '../domain/errors.js';
+import { getUserFromRequest, requireRole, requireUser } from './guards.js';
 import { openApiDocument } from './openapi.js';
 
-// Until Build 7 adds login, callers say who they are with this header.
-const userId = (request) => request.headers['x-user-id'];
+// Resolve actor ID from bearer token or legacy x-user-id header
+const userId = (request) => {
+  const authUser = getUserFromRequest(request);
+  return authUser?.id || request?.headers?.['x-user-id'];
+};
 
 // Query strings are always text. Turn the number and flag fields into real
 // types, and let the domain rules decide whether they are valid.
@@ -23,13 +28,52 @@ function searchCriteria(query) {
   };
 }
 
-export function registerApiRoutes(router, { eventService, bookingService }) {
+export function registerApiRoutes(router, { eventService, bookingService, authService }) {
   router.get('/openapi.json', () => ({ status: 200, body: openApiDocument }));
 
-  router.post('/api/events', async ({ request, body }) => ({
-    status: 201,
-    body: await eventService.createEvent(userId(request), body),
-  }));
+  // --- BUILD 7 AUTHENTICATION ROUTES ---
+  if (authService) {
+    router.post('/api/auth/signup', async ({ body }) => ({
+      status: 201,
+      body: await authService.signup(body || {}),
+    }));
+
+    router.post('/api/auth/login', async ({ body }) => ({
+      status: 200,
+      body: await authService.login(body || {}),
+    }));
+
+    router.get('/api/auth/me', async ({ request }) => {
+      const user = requireUser(request);
+      return {
+        status: 200,
+        body: await authService.me(user.id),
+      };
+    });
+
+    router.get('/api/bookings', async ({ request }) => {
+      const actorId = userId(request);
+      if (!actorId) {
+        throw new DomainError('UNAUTHENTICATED', 'Authentication required');
+      }
+      return {
+        status: 200,
+        body: { bookings: await bookingService.listUserBookings(actorId) },
+      };
+    });
+  }
+
+  // --- EVENTS ---
+  router.post('/api/events', async ({ request, body }) => {
+    const authUser = getUserFromRequest(request);
+    if (authUser && !authUser.isLegacy && authUser.role && authUser.role !== 'organizer' && authUser.role !== 'staff') {
+      throw new DomainError('FORBIDDEN', 'Only organizers can create events');
+    }
+    return {
+      status: 201,
+      body: await eventService.createEvent(userId(request), body),
+    };
+  });
 
   router.get('/api/events', async ({ query }) => ({
     status: 200,

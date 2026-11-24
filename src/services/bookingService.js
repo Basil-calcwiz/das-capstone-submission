@@ -83,6 +83,12 @@ export function createBookingService({ repository, paymentGateway, now = () => n
       return toPublicBooking(await getOwnBooking(requireActor(actorId), reference));
     },
 
+    async listUserBookings(actorId) {
+      const userId = requireActor(actorId);
+      const bookings = await repository.listBookingsForUser(userId);
+      return bookings.map(toPublicBooking);
+    },
+
     async pay(actorId, reference, input) {
       const booking = await getOwnBooking(requireActor(actorId), reference);
       // Paying a paid or cancelled booking is refused before any money moves.

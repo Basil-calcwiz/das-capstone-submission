@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Login / Sign Up | Event Ticketing</title>
+    <link rel="stylesheet" href="/css/styles.css">
+  </head>
+  <body>
+    <header class="site-header">
+      <a class="brand" href="/">Event Ticketing</a>
+      <nav class="nav-links">
+        <a href="/">Browse</a>
+        <a href="/tickets">My Tickets</a>
+        <a href="/organizer">Organizer</a>
+        <a href="/docs">API docs</a>
+      </nav>
+    </header>
+    <main>
+      <div class="form-card">
+        <div class="tabs">
+          <button id="tab-login" class="tab-btn active" type="button">Log In</button>
+          <button id="tab-signup" class="tab-btn" type="button">Create Account</button>
+        </div>
+
+        <p id="auth-error" role="alert" class="error" aria-live="polite"></p>
+
+        <!-- LOGIN FORM -->
+        <form id="form-login">
+          <div class="field">
+            <label for="login-email">Email Address</label>
+            <input id="login-email" name="email" type="email" required autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="login-password">Password</label>
+            <input id="login-password" name="password" type="password" required autocomplete="current-password">
+          </div>
+          <button id="btn-login" type="submit" class="primary">Sign In</button>
+        </form>
+
+        <!-- SIGNUP FORM -->
+        <form id="form-signup" style="display: none;">
+          <div class="field">
+            <label for="signup-name">Your Name</label>
+            <input id="signup-name" name="name" type="text" placeholder="e.g. Ada Lovelace" autocomplete="name">
+          </div>
+          <div class="field">
+            <label for="signup-email">Email Address</label>
+            <input id="signup-email" name="email" type="email" required autocomplete="email">
+          </div>
+          <div class="field">
+            <label for="signup-password">Password (8+ characters)</label>
+            <input id="signup-password" name="password" type="password" required minlength="8" autocomplete="new-password">
+          </div>
+          <div class="field">
+            <label for="signup-role">I want to</label>
+            <select id="signup-role" name="role">
+              <option value="attendee">Attend events (Attendee)</option>
+              <option value="organizer">Host & sell tickets (Organizer)</option>
+            </select>
+          </div>
+          <button id="btn-signup" type="submit" class="primary">Create Account</button>
+        </form>
+      </div>
+    </main>
+    <script type="module" src="/js/pages/login.js"></script>
+  </body>
+</html>

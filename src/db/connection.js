@@ -25,5 +25,10 @@ export function openDatabase(path = MEMORY) {
     db.exec('PRAGMA busy_timeout = 5000;');
   }
   db.exec(SCHEMA);
+  try {
+    db.exec('ALTER TABLE users ADD COLUMN password_hash TEXT;');
+  } catch {
+    // Column already exists
+  }
   return db;
 }

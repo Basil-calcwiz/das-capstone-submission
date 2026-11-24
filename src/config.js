@@ -10,3 +10,5 @@ if (!Number.isInteger(PORT) || PORT < 0 || PORT > 65535) {
 // Where the server keeps its SQLite file. data/ is in .gitignore.
 const DEFAULT_DATABASE_PATH = fileURLToPath(new URL('../data/ticketing.db', import.meta.url));
 export const DATABASE_PATH = process.env.DATABASE_PATH || DEFAULT_DATABASE_PATH;
+
+export const JWT_SECRET = process.env.JWT_SECRET || 'dev-capstone-secret-change-in-production';

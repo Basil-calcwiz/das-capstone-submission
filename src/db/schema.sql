@@ -9,11 +9,12 @@
 -- Until Build 7 adds signup, a user row is created the first time an id is
 -- seen (in the x-user-id header). name, email and role are filled in later.
 CREATE TABLE IF NOT EXISTS users (
-  id          TEXT PRIMARY KEY,
-  name        TEXT,
-  email       TEXT UNIQUE,
-  role        TEXT CHECK (role IN ('organizer', 'attendee', 'staff')),
-  created_at  TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+  id            TEXT PRIMARY KEY,
+  name          TEXT,
+  email         TEXT UNIQUE,
+  password_hash TEXT,
+  role          TEXT CHECK (role IN ('organizer', 'attendee', 'staff')),
+  created_at    TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
 CREATE TABLE IF NOT EXISTS events (

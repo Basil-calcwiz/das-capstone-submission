@@ -9,11 +9,42 @@
 const copy = (record) => (record === undefined ? undefined : structuredClone(record));
 
 export function createMemoryRepository() {
+  const users = new Map(); // userId -> user
   const events = new Map(); // eventId -> event
   const tiers = new Map(); // tierId -> tier
   const bookings = new Map(); // reference -> booking  (O(1) lookup by reference)
 
   return {
+    async insertUser(user) {
+      if (user.email) {
+        for (const existing of users.values()) {
+          if (existing.email && existing.email.toLowerCase() === user.email.toLowerCase()) {
+            const err = new Error('UNIQUE constraint failed: users.email');
+            err.code = 'SQLITE_CONSTRAINT_UNIQUE';
+            throw err;
+          }
+        }
+      }
+      users.set(user.id, copy(user));
+      return copy(user);
+    },
+    async findUserById(id) {
+      return copy(users.get(id));
+    },
+    async findUserByEmail(email) {
+      if (!email) return undefined;
+      const lower = email.toLowerCase();
+      for (const user of users.values()) {
+        if (user.email && user.email.toLowerCase() === lower) {
+          return copy(user);
+        }
+      }
+      return undefined;
+    },
+    async updateUser(user) {
+      users.set(user.id, copy(user));
+      return copy(user);
+    },
     async insertEvent(event) {
       events.set(event.id, copy(event));
       return copy(event);
@@ -66,6 +97,11 @@ export function createMemoryRepository() {
     },
     async findBookingByReference(reference) {
       return copy(bookings.get(reference));
+    },
+    async listBookingsForUser(userId) {
+      return [...bookings.values()]
+        .filter((booking) => booking.userId === userId)
+        .map(copy);
     },
     async updateBooking(booking) {
       bookings.set(booking.reference, copy(booking));

@@ -39,3 +39,19 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **Why a lock variable or a second check does not work:** A second check reads the same stale number, because every request can read before any of them writes; checking twice only makes the gap smaller, not gone. A lock variable lives in one Node process, so a second server process (or a script writing to the same database) never sees it, and a forgotten unlock after an error blocks every later booking.
 - **What was wrong (or "nothing"):** If saving the booking failed after the seat was taken, the seat stayed taken forever; added a `releaseSeats` in a `catch`. I checked that the test fails without the fix by putting the Build 4 lines back: all 4 oversell tests failed, then passed again with the fix. Known gap for Build 8: two cancel requests at the same moment could both pass the status check (refunds must release seats exactly once).
 
+## Build 6
+
+### Prompt 1: Build 6 prompt (docs/build-6.md)
+- **What I asked:** The Build 6 prompt: pure HTML, CSS and vanilla ES modules website. `index.html` (browse/filter/sort), `event.html` (event details, quantity selection, checkout countdown), `ui.js` DOM helper `el()` with textContent, `mockData.js` and `api.js` seam.
+- **What came back:** `public/index.html`, `public/event.html`, `public/css/styles.css`, `public/js/ui.js`, `public/js/mockData.js`, `public/js/api.js`, `public/js/pages/home.js`, `public/js/pages/event.js`.
+- **What was wrong (or "nothing"):** Countdown timers from previously viewed events could leak if not cleared on navigation; added `clearInterval(countdownTimer)` upon loading each event. Ensured money formatter handles whole amounts without awkward decimal tails (e.g. ₦2,500 instead of ₦2,500.00) while still supporting cents if required.
+
+## Build 7
+
+### Prompt 1: Build 7 prompt (docs/build-7.md)
+- **What I asked:** The Build 7 prompt: `src/lib/password.js` (scrypt, unique salt, constant-time comparison), `src/lib/token.js` (HS256 tokens with expiration and strict alg enforcement), `authService.js` (signup, login, me), `guards.js` (requireUser, requireRole), connected frontend (`session.js`, `login.html`, `tickets.html`, `organizer.html`), and tests for tokens, signup, login, roles, and ownership.
+- **What came back:** Full authentication and authorization system, user persistence in SQLite schema and memory repository, role-based guards, `api.js` sending `Authorization: Bearer <token>`, front-end pages for login/tickets/dashboard, and 18 tests across memory and SQLite.
+- **What was wrong (or "nothing"):** Pre-existing tests in `api.test.js` relied on `x-user-id` headers without tokens; enhanced `guards.js` to support both bearer tokens and legacy test headers seamlessly. Login failure message was standardized to `Invalid email or password` for both missing emails and wrong passwords to eliminate timing and enumeration leaks.
+
+
+
