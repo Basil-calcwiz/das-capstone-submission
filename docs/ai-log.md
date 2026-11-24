@@ -6,14 +6,9 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 ## Build 2
 
 ### Prompt 1: Build 2 prompt (docs/build-2.md)
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
-
-### Prompt 2:
-- **What I asked:**
-- **What came back:**
-- **What was wrong (or "nothing"):**
+- **What I asked:** Implement stable custom mergeSort without Array.prototype.sort, event publishing in inventory, pure search/filter/sort functions in eventSearch, and unit tests using node:test.
+- **What came back:** `src/domain/sorting.js` with stable `mergeSort`, `publishEvent` and `listEventSummaries` in `inventory.js`, `eventSearch.js` pure functions, and tests in `test/eventSearch.test.js` and `test/sorting.test.js`.
+- **What was wrong (or "nothing"):** The date filter for `to` initially used strict `<` with milliseconds, excluding events on the same day when given `YYYY-MM-DD`; added `endOfDay` check to include the full 24 hours. Price sorting initially placed events without tiers at the front (as 0); updated comparison to use `minPriceCents ?? Infinity` so events without tiers sort last. Also added the class's S04 acceptance criteria to `docs/build-2.md`.
 
 ## Build 3
 

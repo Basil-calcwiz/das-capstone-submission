@@ -17,3 +17,6 @@ export function referenceCode(length = 8) {
   }
   return code;
 }
+
+// Alias to satisfy Build 1 specification
+export const newReference = referenceCode;
