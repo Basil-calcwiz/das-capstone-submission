@@ -11,8 +11,8 @@ const errorResponse = (description, codes) => ({
   ...json(ref('Error')),
 });
 
-// Calls that need to know who you are. Supports Bearer JWT (Build 7+) and legacy x-user-id.
-const asUser = [{ BearerAuth: [] }, { UserId: [] }];
+// Calls that require authentication via signed HS256 Bearer JWT.
+const asUser = [{ BearerAuth: [] }];
 const anyone = [];
 const eventIdParam = { name: 'id', in: 'path', required: true, description: 'Event id', schema: { type: 'string' } };
 const referenceParam = {
@@ -25,7 +25,7 @@ const referenceParam = {
 
 const errors = {
   validation: errorResponse('The input is missing or wrong.', ['VALIDATION', 'INVALID_JSON']),
-  unauthenticated: errorResponse('No `x-user-id` header.', ['UNAUTHENTICATED']),
+  unauthenticated: errorResponse('Missing, invalid, or expired Bearer token.', ['UNAUTHENTICATED']),
   forbidden: errorResponse('You are not the owner.', ['FORBIDDEN']),
   notFound: errorResponse('It does not exist (or is a draft you cannot see).', ['NOT_FOUND']),
 };
@@ -38,7 +38,7 @@ export const openApiDocument = {
     description: [
       'Complete Event Ticketing & Booking API (Builds 1–9): Auth & RBAC, Events & Tiers, Atomic SQLite Seat Booking, Nigerian Mock Payments, Refund Policy, FIFO Waitlist, and HMAC-SHA256 QR Door Check-in.',
       '',
-      '**Authentication:** Sign up or log in via `/api/auth/login` to receive a signed HS256 Bearer JWT (`Authorization: Bearer <token>`). Legacy `x-user-id` remains supported for automated Build 4–5 tests.',
+      '**Authentication:** Sign up or log in via `/api/auth/login` to receive a signed HS256 Bearer JWT (`Authorization: Bearer <token>`).',
       '',
       '**Money** is always a whole integer in the smallest unit (kobo/cents): `500000` is ₦5,000.',
       '',
@@ -193,7 +193,7 @@ export const openApiDocument = {
         summary: 'View an event',
         description: 'A published event, or your own draft. Includes each tier with its seats left.',
         operationId: 'getEvent',
-        security: [{}, { BearerAuth: [] }, { UserId: [] }],
+        security: [{}, { BearerAuth: [] }],
         parameters: [eventIdParam],
         responses: { 200: { description: 'The event and its tiers.', ...json(ref('EventDetail')) }, 404: errors.notFound },
       },
@@ -310,14 +310,14 @@ export const openApiDocument = {
     '/api/bookings/{reference}/pay': {
       post: {
         tags: ['Bookings'],
-        summary: 'Pay for a booking (mock)',
+        summary: 'Pay for a booking (sandbox simulation)',
         description: [
-          'Pays a `pending` booking with a mock payment token. No card number is ever sent. (S07)',
+          'Pays a `pending` booking with a simulated payment token. No raw card numbers or CVVs are ever sent. (S07)',
           '',
-          '- `tok_success` pays.',
-          '- `tok_declined` is declined: you get `402 PAYMENT_DECLINED`, the booking stays pending, and you can try again.',
+          '- `tok_success`, `tok_verve_success`, `tok_bank_transfer`, `tok_ussd_success` succeed.',
+          '- `tok_declined` / `tok_verve_declined` return `402 PAYMENT_DECLINED` while keeping the booking pending so the attendee can retry.',
           '',
-          'Paying a paid or cancelled booking is refused with `INVALID_TRANSITION`, and the card is never charged twice.',
+          'Paying an expired hold returns `409 BOOKING_EXPIRED`. Paying a paid or cancelled booking returns `409 INVALID_TRANSITION`.',
         ].join('\n'),
         operationId: 'pay',
         security: asUser,
@@ -327,34 +327,39 @@ export const openApiDocument = {
           ...json({
             type: 'object',
             required: ['paymentToken'],
-            properties: { paymentToken: { type: 'string', enum: ['tok_success', 'tok_declined'] } },
+            properties: {
+              paymentToken: {
+                type: 'string',
+                enum: ['tok_success', 'tok_verve_success', 'tok_bank_transfer', 'tok_ussd_success', 'tok_declined', 'tok_verve_declined'],
+              },
+            },
           }),
         },
         responses: {
           200: { description: 'The booking, now paid.', ...json(ref('Booking')) },
           400: errors.validation,
           401: errors.unauthenticated,
-          402: errorResponse('The mock card was declined.', ['PAYMENT_DECLINED']),
+          402: errorResponse('The simulated payment was declined.', ['PAYMENT_DECLINED']),
           403: errors.forbidden,
           404: errors.notFound,
-          409: errorResponse('The booking is already paid or cancelled.', ['INVALID_TRANSITION']),
+          409: errorResponse('The booking hold expired or is already paid/cancelled.', ['BOOKING_EXPIRED', 'INVALID_TRANSITION']),
         },
       },
     },
     '/api/bookings/{reference}/cancel': {
       post: {
         tags: ['Bookings'],
-        summary: 'Cancel an unpaid booking',
-        description: 'Cancels a `pending` booking and gives its seats back. Paid bookings need a refund, which arrives in Build 8.',
+        summary: 'Cancel a booking & apply refund policy (S09)',
+        description: 'Cancels a `pending` booking or refunds a `paid` booking based on time to event (>=7d 100%, >=2d 50%, <2d 0%) and releases seats atomically once.',
         operationId: 'cancel',
         security: asUser,
         parameters: [referenceParam],
         responses: {
-          200: { description: 'The booking, now cancelled.', ...json(ref('Booking')) },
+          200: { description: 'The booking, now cancelled or refunded.', ...json(ref('Booking')) },
           401: errors.unauthenticated,
           403: errors.forbidden,
           404: errors.notFound,
-          409: errorResponse('The booking is paid or already cancelled.', ['INVALID_STATE', 'INVALID_TRANSITION']),
+          409: errorResponse('The booking is already cancelled/refunded or the event has started.', ['INVALID_STATE', 'INVALID_TRANSITION', 'EVENT_STARTED']),
         },
       },
     },
@@ -484,13 +489,7 @@ export const openApiDocument = {
         type: 'http',
         scheme: 'bearer',
         bearerFormat: 'JWT',
-        description: 'Signed HS256 JWT returned by POST /api/auth/login or /api/auth/signup.',
-      },
-      UserId: {
-        type: 'apiKey',
-        in: 'header',
-        name: 'x-user-id',
-        description: 'Legacy header for automated Build 4–5 tests.',
+        description: 'Signed HS256 JWT returned by POST /api/auth/login or POST /api/auth/signup.',
       },
     },
     schemas: {

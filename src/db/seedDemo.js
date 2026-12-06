@@ -118,8 +118,9 @@ const DEMO_EVENTS = [
 ];
 
 /**
- * Idempotently seeds virtual demo users, events, staff assignments, and sample bookings
- * for local development and evaluation. Never called in production (NODE_ENV=production).
+ * Idempotently seeds virtual demo users, events for BOTH organizers (Tunde & Amina),
+ * staff assignments (Tunde's events only), and sample paid/pending/waitlist state
+ * on both fresh DBs and pre-existing DBs. Never called in production (NODE_ENV=production).
  */
 export async function seedDemoData(repository, { quiet = false } = {}) {
   const passwordHash = await hashPassword(DEMO_PASSWORD);
@@ -155,70 +156,111 @@ export async function seedDemoData(repository, { quiet = false } = {}) {
 
   const eventService = createEventService({ repository });
   const existingEvents = await repository.listEvents();
+  const byTitle = new Map(existingEvents.map((e) => [e.title.toLowerCase(), e]));
   let eventsCreated = 0;
-  let lagosTechEvent = null;
-  let afrobeatsEvent = null;
 
-  if (existingEvents.length === 0) {
-    for (const item of DEMO_EVENTS) {
+  // Ensure every demo event exists; if Amina (org-2) has 0 events in an older DB, seed hers too.
+  for (const item of DEMO_EVENTS) {
+    const existing = byTitle.get(item.event.title.toLowerCase());
+    if (!existing) {
       const created = await eventService.createEvent(item.organizerId, item.event);
       for (const tier of item.tiers) {
         await eventService.addTier(item.organizerId, created.id, tier);
       }
       const published = await eventService.publishEvent(item.organizerId, created.id);
+      byTitle.set(published.title.toLowerCase(), published);
       eventsCreated += 1;
-
-      if (item.assignStaff) {
-        await repository.assignStaffToEvent(published.id, 'staff-1');
-      }
-      if (published.title.includes('Lagos Tech')) lagosTechEvent = published;
-      if (published.title.includes('Afrobeats')) afrobeatsEvent = published;
       if (!quiet) console.log(`Added ${published.title} (${published.id})`);
     }
-  } else {
-    // Ensure staff-1 is assigned to existing org-1 Lagos events
-    for (const ev of existingEvents) {
-      if (ev.organizerId === 'org-1') {
-        await repository.assignStaffToEvent(ev.id, 'staff-1');
+  }
+
+  // Guarantee Amina (org-2) owns at least Abuja Design Summit & Enugu Summit even on legacy DBs
+  const aminaEvents = await repository.listEventsByOrganizer('org-2');
+  if (aminaEvents.length === 0) {
+    for (const item of DEMO_EVENTS.filter((d) => d.organizerId === 'org-2')) {
+      const created = await eventService.createEvent('org-2', {
+        ...item.event,
+        title: `${item.event.title} (Abuja Edition)`.replace(' (Abuja Edition)', ''),
+      });
+      for (const tier of item.tiers) {
+        await eventService.addTier('org-2', created.id, tier);
       }
-      if (ev.title.includes('Lagos Tech')) {
-        lagosTechEvent = await eventService.getEvent(ev.organizerId, ev.id);
+      await eventService.publishEvent('org-2', created.id);
+      eventsCreated += 1;
+    }
+  }
+
+  // Explicitly assign Musa (staff-1) ONLY to Tunde's (org-1) events — never Amina's (org-2)
+  const tundeEvents = await repository.listEventsByOrganizer('org-1');
+  for (const ev of tundeEvents) {
+    await repository.assignStaffToEvent(ev.id, 'staff-1');
+  }
+
+  const lagosTech = tundeEvents.find((e) => e.title.toLowerCase().includes('lagos tech'));
+  const afrobeats = tundeEvents.find((e) => e.title.toLowerCase().includes('afrobeats'));
+  const phSafari = tundeEvents.find((e) => e.title.toLowerCase().includes('port harcourt'));
+  const aminaList = await repository.listEventsByOrganizer('org-2');
+  const abujaSummit = aminaList.find((e) => e.title.toLowerCase().includes('abuja')) || aminaList[0];
+
+  const paymentGateway = createMockPaymentGateway();
+  const waitlistService = new WaitlistService({ repository });
+  const bookingService = createBookingService({
+    repository,
+    paymentGateway,
+    waitlistService,
+    allowPaidCancellation: true,
+  });
+
+  // Ensure Adaobi has: 1) Paid QR ticket (Lagos Tech), 2) Refundable Paid ticket on sold-out tier (Afrobeats), 3) Pending hold (PH Safari)
+  const adaBookings = await repository.listBookingsForUser('att-ada');
+  if (adaBookings.length === 0) {
+    if (lagosTech) {
+      const detail = await eventService.getEvent('org-1', lagosTech.id);
+      if (detail.tiers[0]?.seatsLeft >= 2) {
+        const b1 = await bookingService.book('att-ada', { tierId: detail.tiers[0].id, quantity: 2 });
+        await bookingService.pay('att-ada', b1.reference, { paymentToken: 'tok_success' });
       }
-      if (ev.title.includes('Afrobeats')) {
-        afrobeatsEvent = await eventService.getEvent(ev.organizerId, ev.id);
+    }
+
+    if (afrobeats) {
+      const detail = await eventService.getEvent('org-1', afrobeats.id);
+      const tableTier = detail.tiers.find((t) => t.capacity === 1) || detail.tiers[1];
+      if (tableTier && tableTier.seatsLeft >= 1) {
+        const b2 = await bookingService.book('att-ada', { tierId: tableTier.id, quantity: 1 });
+        await bookingService.pay('att-ada', b2.reference, { paymentToken: 'tok_bank_transfer' });
+      }
+    }
+
+    if (phSafari) {
+      const detail = await eventService.getEvent('org-1', phSafari.id);
+      if (detail.tiers[0]?.seatsLeft >= 1) {
+        await bookingService.book('att-ada', { tierId: detail.tiers[0].id, quantity: 1 });
       }
     }
   }
 
-  // Seed sample paid booking + sold-out waitlist scenario for Ada & Chidi if Ada has no bookings yet
-  const adaBookings = await repository.listBookingsForUser('att-ada');
-  if (adaBookings.length === 0 && lagosTechEvent && lagosTechEvent.tiers?.length > 0) {
-    const paymentGateway = createMockPaymentGateway();
-    const waitlistService = new WaitlistService({ repository });
-    const bookingService = createBookingService({
-      repository,
-      paymentGateway,
-      waitlistService,
-      allowPaidCancellation: true,
-    });
-
-    const generalTier = lagosTechEvent.tiers[0];
-    if (generalTier && generalTier.seatsLeft >= 2) {
-      const b1 = await bookingService.book('att-ada', { tierId: generalTier.id, quantity: 2 });
-      await bookingService.pay('att-ada', b1.reference, { paymentToken: 'tok_success' });
-    }
-
-    if (afrobeatsEvent && afrobeatsEvent.tiers?.length > 1) {
-      const tableTier = afrobeatsEvent.tiers[1]; // capacity 1
-      if (tableTier && tableTier.seatsLeft >= 1) {
-        const b2 = await bookingService.book('att-ada', { tierId: tableTier.id, quantity: 1 });
-        await bookingService.pay('att-ada', b2.reference, { paymentToken: 'tok_bank_transfer' });
-        // Now Table for 4 is sold out -> Chidi joins waitlist
+  // Ensure Chidi is on the waitlist for Afrobeats sold-out 1-seat tier
+  if (afrobeats) {
+    const detail = await eventService.getEvent('org-1', afrobeats.id);
+    const tableTier = detail.tiers.find((t) => t.capacity === 1) || detail.tiers[1];
+    if (tableTier && tableTier.seatsLeft === 0) {
+      const existingW = await repository.findWaitlistByTierAndUser(tableTier.id, 'att-chidi');
+      if (!existingW) {
         try {
           await waitlistService.join({ userId: 'att-chidi', tierId: tableTier.id, quantity: 1 });
-        } catch {
-          // Ignore if already on waitlist
-        }
+        } catch {}
+      }
+    }
+  }
+
+  // Ensure Amina's Abuja Design Summit has a live paid booking (Chidi) so Amina's dashboard & unassigned-staff 403 work immediately
+  if (abujaSummit) {
+    const abujaBookings = await repository.listBookingsForEvent(abujaSummit.id);
+    if (abujaBookings.length === 0) {
+      const detail = await eventService.getEvent('org-2', abujaSummit.id);
+      if (detail.tiers[0]?.seatsLeft >= 1) {
+        const bAmina = await bookingService.book('att-chidi', { tierId: detail.tiers[0].id, quantity: 1 });
+        await bookingService.pay('att-chidi', bAmina.reference, { paymentToken: 'tok_verve_success' });
       }
     }
   }

@@ -72,6 +72,17 @@ export function fetchAppMeta() {
   return cachedMetaPromise;
 }
 
+function normalizeRoute(path) {
+  const clean = String(path || '/').split('?')[0].replace(/\.html$/i, '').replace(/\/+$/, '');
+  return clean === '' || clean === '/index' ? '/' : clean;
+}
+
+function shortDisplayName(user) {
+  const raw = (user?.name || user?.email || 'User').trim();
+  const stripped = raw.replace(/\s*\([^)]*\)\s*$/, '').trim();
+  return stripped || raw;
+}
+
 export async function mountShell(activePath = location.pathname) {
   const header = document.querySelector('header.site-header');
   if (!header) return;
@@ -79,12 +90,13 @@ export async function mountShell(activePath = location.pathname) {
   let currentTheme = initTheme();
   const user = getUser();
   const meta = await fetchAppMeta();
+  const currentRoute = normalizeRoute(activePath);
 
   clear(header);
 
   const brand = el('a', { class: 'brand', href: '/' }, [
     el('span', { class: 'brand-mark', text: 'P' }),
-    el('span', { text: 'PulseTix — Event Ticketing' }),
+    el('span', { text: 'PulseTix' }),
   ]);
 
   const navItems = [
@@ -97,18 +109,19 @@ export async function mountShell(activePath = location.pathname) {
   if (!user || user.role === 'staff' || user.role === 'organizer') {
     navItems.push({ href: '/checkin', label: 'Door Check-in' });
   }
-  navItems.push({ href: '/docs', label: 'API Docs' });
 
   const nav = el(
     'nav',
     { class: 'nav-links', 'aria-label': 'Primary' },
-    navItems.map((item) =>
-      el('a', {
+    navItems.map((item) => {
+      const isActive = item.href === '/' ? currentRoute === '/' : currentRoute === item.href;
+      return el('a', {
         href: item.href,
-        class: activePath === item.href ? 'active' : '',
+        class: isActive ? 'active' : undefined,
+        'aria-current': isActive ? 'page' : undefined,
         text: item.label,
-      }),
-    ),
+      });
+    }),
   );
 
   const actions = el('div', { class: 'header-actions' });
@@ -178,10 +191,11 @@ export async function mountShell(activePath = location.pathname) {
   }
 
   if (user) {
-    const initials = (user.name || user.email || 'U').slice(0, 2).toUpperCase();
+    const displayName = shortDisplayName(user);
+    const initials = displayName.slice(0, 2).toUpperCase();
     const userPill = el('div', { class: 'user-pill' }, [
       el('span', { class: 'user-avatar', text: initials }),
-      el('span', { text: user.name || user.email }),
+      el('span', { text: displayName }),
       el('span', { class: 'role-tag', text: user.role || 'attendee' }),
     ]);
 
@@ -207,4 +221,20 @@ export async function mountShell(activePath = location.pathname) {
   }
 
   header.append(brand, nav, actions);
+
+  // Render clean site footer with API Docs (/docs) link
+  let footer = document.querySelector('footer.site-footer');
+  if (!footer) {
+    footer = el('footer', { class: 'site-footer' });
+    document.body.append(footer);
+  }
+  clear(footer);
+  footer.append(
+    el('span', { text: '© 2026 PulseTix — Event Ticketing · Zero-Oversell Atomic Engine' }),
+    el('nav', { class: 'footer-links', 'aria-label': 'Footer' }, [
+      el('a', { href: '/', text: 'Browse Events' }),
+      el('a', { href: '/tickets', text: 'My Tickets' }),
+      el('a', { href: '/docs', text: 'API Docs (OpenAPI 3.1)' }),
+    ]),
+  );
 }
