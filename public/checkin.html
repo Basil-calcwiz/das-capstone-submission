@@ -3,71 +3,69 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Staff Check-in | Event Ticketing</title>
+    <title>Door Check-in Terminal | PulseTix — Event Ticketing</title>
     <link rel="stylesheet" href="/css/styles.css">
   </head>
   <body>
-    <header class="site-header">
-      <a class="brand" href="/">Event Ticketing</a>
-      <nav class="nav-links">
-        <a href="/">Browse</a>
-        <a href="/tickets">My Tickets</a>
-        <a href="/organizer">Organizer</a>
-        <a href="/checkin" style="text-decoration: underline;">Staff Check-in</a>
-        <a href="/login" id="nav-login">Login</a>
-        <a href="/docs">API docs</a>
-      </nav>
-    </header>
+    <header class="site-header"></header>
     <main>
-      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-        <h1>Door Check-in &amp; Scanner</h1>
-        <div id="network-status" style="display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #e6f4ea; color: var(--green); border: 1px solid #ceead6;">
-          <span style="font-size: 10px;">●</span> Online Mode
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+        <div>
+          <h1 style="margin: 0;">Door Check-in Terminal</h1>
+          <p id="page-status" role="status" class="status" style="margin: 4px 0 0;">Staff &amp; organizer gate verification.</p>
+        </div>
+        <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+          <span id="network-status" class="badge badge-paid">● Online Mode</span>
+          <button type="button" id="btn-sim-offline" class="icon-btn">📡 Simulate Venue Offline</button>
         </div>
       </div>
-      <p id="page-status" role="status" class="status">Staff access only. Scan or paste ticket QR codes to admit attendees.</p>
 
-      <div id="offline-sync-banner" style="display: none; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; background: #fef7e0; border: 1px solid #f9ab00; align-items: center; justify-content: space-between;">
-        <span id="offline-count-text" style="font-size: 13px; font-weight: 600; color: #b06000;">Venue offline buffer: 0 scans queued</span>
-        <button type="button" id="btn-sync-offline" style="font-size: 12px; padding: 4px 10px; background: #b06000; color: #fff; border: none; border-radius: 4px; cursor: pointer;">Sync to Server</button>
+      <div id="offline-sync-banner" class="card" style="display: none; padding: 12px 16px; margin-bottom: 16px; border-color: var(--gold); background: var(--gold-soft); justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+        <span id="offline-count-text" style="font-weight: 700; font-size: 0.9rem;">Offline venue buffer: 0 scan(s) queued — Pending Online Signature Sync</span>
+        <button type="button" id="btn-sync-offline" class="primary" style="padding: 6px 12px; font-size: 0.84rem;">🔄 Sync to Server Now</button>
       </div>
 
-      <div class="form-card" id="checkin-container">
-        <form id="checkin-form">
-          <div class="field">
-            <label for="ticket-token">Ticket QR Code / Token</label>
-            <textarea
-              id="ticket-token"
-              name="token"
-              rows="4"
-              required
-              placeholder="Paste ticket token string or scan code here…"
-              style="font-family: monospace; font-size: 13px; width: 100%; border-radius: 8px; padding: 8px; border: 1px solid var(--muted);"
-            ></textarea>
-          </div>
+      <div id="gate-kpis" class="kpi-grid" style="display: none;"></div>
 
-          <div class="field">
-            <label for="event-id">Event ID (Optional validation filter)</label>
-            <input
-              type="text"
-              id="event-id"
-              name="eventId"
-              placeholder="e.g. evt_abc123"
-            >
-          </div>
+      <div id="access-gate"></div>
 
-          <button type="submit" id="checkin-btn" class="primary">Verify &amp; Admit</button>
-        </form>
+      <div id="scanner-workspace" class="scanner-grid" style="display: none;">
+        <div class="form-card" id="checkin-container">
+          <div id="camera-controls" style="margin-bottom: 14px;"></div>
 
-        <div id="checkin-result" role="region" aria-live="polite" style="margin-top: 20px;"></div>
-      </div>
+          <form id="checkin-form">
+            <div class="field">
+              <label for="event-select">Assigned Event Gate</label>
+              <select id="event-select" name="eventId">
+                <option value="">Any Assigned Event</option>
+              </select>
+            </div>
 
-      <section style="margin-top: 32px;">
-        <h2>Recent Scans at this Station</h2>
-        <div id="scan-history">
-          <p class="meta">No scans recorded in this session yet.</p>
+            <div class="field">
+              <label for="ticket-token">Ticket QR Token</label>
+              <textarea
+                id="ticket-token"
+                name="token"
+                rows="3"
+                required
+                placeholder="Paste signed ticket token from /tickets (or scan via camera above)…"
+                style="font-family: monospace; font-size: 0.84rem;"
+              ></textarea>
+            </div>
+
+            <button type="submit" id="checkin-btn" class="primary" style="padding: 12px;">Verify &amp; Admit Attendee</button>
+          </form>
+
+          <div id="checkin-result" role="region" aria-live="polite"></div>
         </div>
-      </section>
+
+        <section class="card" style="padding: 20px;">
+          <h2 style="margin: 0 0 12px; font-size: 1.1rem;">Recent Gate Scans</h2>
+          <div id="scan-history">
+            <p class="meta">No scans recorded in this session yet.</p>
+          </div>
+        </section>
+      </div>
     </main>
     <script type="module" src="/js/pages/checkin.js"></script>
   </body>

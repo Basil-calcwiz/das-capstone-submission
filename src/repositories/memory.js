@@ -14,6 +14,7 @@ export function createMemoryRepository() {
   const tiers = new Map(); // tierId -> tier
   const bookings = new Map(); // reference -> booking  (O(1) lookup by reference)
   const waitlists = new Map(); // waitlistId -> entry
+  const staffAssignments = new Map(); // `${eventId}:${staffId}` -> { eventId, staffId }
 
   return {
     async insertUser(user) {
@@ -60,6 +61,12 @@ export function createMemoryRepository() {
     async listEvents() {
       return [...events.values()].map(copy);
     },
+    async listEventsByOrganizer(organizerId) {
+      return [...events.values()]
+        .filter((event) => event.organizerId === organizerId)
+        .reverse()
+        .map(copy);
+    },
 
     async insertTier(tier) {
       tiers.set(tier.id, copy(tier));
@@ -102,6 +109,12 @@ export function createMemoryRepository() {
     async listBookingsForUser(userId) {
       return [...bookings.values()]
         .filter((booking) => booking.userId === userId)
+        .map(copy);
+    },
+    async listBookingsForEvent(eventId) {
+      return [...bookings.values()]
+        .filter((booking) => booking.eventId === eventId)
+        .reverse()
         .map(copy);
     },
     async updateBooking(booking) {
@@ -177,6 +190,33 @@ export function createMemoryRepository() {
       return [...waitlists.values()]
         .filter((w) => w.status === 'offered' && w.offerExpiresAt && w.offerExpiresAt < nowIso)
         .map(copy);
+    },
+    async listWaitlistForUser(userId) {
+      return [...waitlists.values()]
+        .filter((w) => w.userId === userId && (w.status === 'waiting' || w.status === 'offered'))
+        .reverse()
+        .map(copy);
+    },
+    async listWaitlistForTier(tierId) {
+      return [...waitlists.values()]
+        .filter((w) => w.tierId === tierId && (w.status === 'waiting' || w.status === 'offered'))
+        .map(copy);
+    },
+
+    async assignStaffToEvent(eventId, staffId) {
+      staffAssignments.set(`${eventId}:${staffId}`, { eventId, staffId });
+      return { eventId, staffId };
+    },
+    async isStaffAssignedToEvent(eventId, staffId) {
+      return staffAssignments.has(`${eventId}:${staffId}`);
+    },
+    async listAssignedEventsForStaff(staffId) {
+      const ids = new Set(
+        [...staffAssignments.values()]
+          .filter((a) => a.staffId === staffId)
+          .map((a) => a.eventId),
+      );
+      return [...events.values()].filter((e) => ids.has(e.id)).map(copy);
     },
 
     close() {},

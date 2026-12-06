@@ -52,8 +52,11 @@ This document details what the Event Ticketing Capstone protects and how each de
 
 ---
 
-## 7. Role-Based Access Control (RBAC)
+## 7. Role-Based Access Control (RBAC) & Production Hygiene
 - [x] **Role Hierarchy:** Supported roles: `organizer`, `staff`, `attendee`.
-- [x] **Organizer Endpoints:** Only organizers can create events, add ticket tiers, and publish/unpublish events.
-- [x] **Staff Endpoints:** Only staff and organizers can check in tickets at `/api/checkin`. Attendee attempts are rejected with `FORBIDDEN` (HTTP 403).
+- [x] **Organizer Isolation:** Only `organizer` accounts can create events (`staff` receives `403 FORBIDDEN`). Organizers can edit (`PATCH /api/events/:id`), view bookings (`GET /api/events/:id/bookings`), and assign door staff (`POST /api/events/:id/staff`) **only for their own events**.
+- [x] **Default-Deny Staff Check-In:** Newly registered or unassigned `staff` accounts are rejected with `403 FORBIDDEN` on `/api/checkin` until explicitly assigned to that event by its owning organizer. Staff assignment validates that the target account already has `role === 'staff'` (no silent privilege escalation).
 - [x] **Resource Ownership:** Attendees can only view, pay for, and cancel their own bookings.
+- [x] **Dev-Only Demo Mode:** Auto-seeding virtual accounts and the 1-Click Demo Role Switcher are strictly disabled when `NODE_ENV=production` (`GET /api/meta` returns `{ demoMode: false }`), and missing `TICKET_SECRET` fails fast with `CONFIG_ERROR`.
+- [x] **PCI-DSS Sandbox Hygiene:** Checkout is explicitly tagged as Simulated / Sandbox and transmits only opaque mock tokens (`tok_success`, `tok_verve_success`, `tok_bank_transfer`, `tok_ussd_success`) — never raw card PANs or CVVs.
+- [x] **Zero-XSS & Safe CSV Exports:** Frontend constructs all DOM and SVG nodes via `el()` / `document.createElementNS()` (zero `innerHTML` with user data). Organizer CSV exports include UTF-8 BOM (`\uFEFF`) and neutralize Excel formula injection (`^[=+\-@\t\r]`).

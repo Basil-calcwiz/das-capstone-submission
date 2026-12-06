@@ -13,3 +13,12 @@ export const DATABASE_PATH = process.env.DATABASE_PATH || DEFAULT_DATABASE_PATH;
 
 export const JWT_SECRET = process.env.JWT_SECRET || 'dev-capstone-secret-change-in-production';
 export const TICKET_SECRET = process.env.TICKET_SECRET;
+
+export function isProduction() {
+  return process.env.NODE_ENV === 'production';
+}
+
+export function isDemoMode() {
+  if (isProduction()) return false;
+  return process.env.DEMO_MODE !== 'false';
+}

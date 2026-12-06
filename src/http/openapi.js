@@ -11,8 +11,8 @@ const errorResponse = (description, codes) => ({
   ...json(ref('Error')),
 });
 
-// Calls that need to know who you are. Scalar shows an "x-user-id" box for these.
-const asUser = [{ UserId: [] }];
+// Calls that require authentication via signed HS256 Bearer JWT.
+const asUser = [{ BearerAuth: [] }];
 const anyone = [];
 const eventIdParam = { name: 'id', in: 'path', required: true, description: 'Event id', schema: { type: 'string' } };
 const referenceParam = {
@@ -25,7 +25,7 @@ const referenceParam = {
 
 const errors = {
   validation: errorResponse('The input is missing or wrong.', ['VALIDATION', 'INVALID_JSON']),
-  unauthenticated: errorResponse('No `x-user-id` header.', ['UNAUTHENTICATED']),
+  unauthenticated: errorResponse('Missing, invalid, or expired Bearer token.', ['UNAUTHENTICATED']),
   forbidden: errorResponse('You are not the owner.', ['FORBIDDEN']),
   notFound: errorResponse('It does not exist (or is a draft you cannot see).', ['NOT_FOUND']),
 };
@@ -33,24 +33,25 @@ const errors = {
 export const openApiDocument = {
   openapi: '3.1.0',
   info: {
-    title: 'Event Ticketing API',
-    version: '0.5.0',
+    title: 'PulseTix — Event Ticketing API',
+    version: '1.0.0',
     description: [
-      'The Build 4 API: create events and ticket tiers, publish them, search, book, pay with a mock card and cancel.',
+      'Complete Event Ticketing & Booking API (Builds 1–9): Auth & RBAC, Events & Tiers, Atomic SQLite Seat Booking, Nigerian Mock Payments, Refund Policy, FIFO Waitlist, and HMAC-SHA256 QR Door Check-in.',
       '',
-      'Since Build 5, data is stored in **SQLite** (`data/ticketing.db`) and survives a restart. When many people book the last seats at the same moment, exactly enough of them succeed and the rest get `SOLD_OUT`.',
+      '**Authentication:** Sign up or log in via `/api/auth/login` to receive a signed HS256 Bearer JWT (`Authorization: Bearer <token>`).',
       '',
-      '**Who you are.** Until Build 7 adds login, send an `x-user-id` header on every call that changes data.',
-      '',
-      '**Money** is always a whole number of the smallest unit (kobo or cents): `500000` is 5,000.00.',
+      '**Money** is always a whole integer in the smallest unit (kobo/cents): `500000` is ₦5,000.',
       '',
       '**Errors** always have the same shape: `{ "error": { "code": "SOLD_OUT", "message": "..." } }`.',
     ].join('\n'),
   },
   servers: [{ url: '/', description: 'This server' }],
   tags: [
-    { name: 'Events', description: 'Organizers create and publish events. Anyone can search published ones.' },
-    { name: 'Bookings', description: 'Attendees book, pay and cancel. Only the person who made a booking can see or change it.' },
+    { name: 'Auth', description: 'Sign up, login, and profile endpoints.' },
+    { name: 'Events', description: 'Organizers create, edit, publish, assign staff, and inspect own-event bookings. Anyone can search published events.' },
+    { name: 'Bookings', description: 'Attendees book, pay, cancel with refund policy, and retrieve signed QR ticket tokens.' },
+    { name: 'Waitlist', description: 'FIFO waitlist for sold-out tiers with timed 10-minute seat offers.' },
+    { name: 'Check-in', description: 'Door staff & organizers verify HMAC-SHA256 QR tickets with atomic single-entry guarantees.' },
     { name: 'System' },
   ],
   paths: {
@@ -61,6 +62,81 @@ export const openApiDocument = {
         operationId: 'health',
         security: anyone,
         responses: { 200: { description: 'The server is up.', ...json({ type: 'object', properties: { status: { const: 'ok' } } }) } },
+      },
+    },
+    '/api/meta': {
+      get: {
+        tags: ['System'],
+        summary: 'Runtime metadata (demo mode flag)',
+        operationId: 'meta',
+        security: anyone,
+        responses: { 200: { description: 'Runtime flags.', ...json({ type: 'object', properties: { demoMode: { type: 'boolean' } } }) } },
+      },
+    },
+    '/api/auth/signup': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Create an account (S01)',
+        operationId: 'signup',
+        security: anyone,
+        requestBody: { required: true, ...json(ref('SignupRequest')) },
+        responses: {
+          201: { description: 'Account created and signed token returned.', ...json(ref('AuthResponse')) },
+          400: errors.validation,
+          409: errorResponse('Email is already registered.', ['EMAIL_TAKEN']),
+        },
+      },
+    },
+    '/api/auth/login': {
+      post: {
+        tags: ['Auth'],
+        summary: 'Log in (S01)',
+        operationId: 'login',
+        security: anyone,
+        requestBody: { required: true, ...json(ref('LoginRequest')) },
+        responses: {
+          200: { description: 'Signed token returned.', ...json(ref('AuthResponse')) },
+          400: errorResponse('Invalid credentials.', ['INVALID_CREDENTIALS']),
+          429: errorResponse('Rate limited.', ['RATE_LIMITED']),
+        },
+      },
+    },
+    '/api/auth/me': {
+      get: {
+        tags: ['Auth'],
+        summary: 'Current authenticated user',
+        operationId: 'me',
+        security: asUser,
+        responses: {
+          200: { description: 'User profile.', ...json(ref('User')) },
+          401: errors.unauthenticated,
+        },
+      },
+    },
+    '/api/organizer/events': {
+      get: {
+        tags: ['Events'],
+        summary: 'List events owned by the authenticated organizer',
+        operationId: 'listOrganizerEvents',
+        security: asUser,
+        responses: {
+          200: { description: 'Organizer events with stats.', ...json({ type: 'object', properties: { events: { type: 'array', items: ref('EventDetail') } } }) },
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+        },
+      },
+    },
+    '/api/staff/events': {
+      get: {
+        tags: ['Check-in'],
+        summary: 'List events assigned to the authenticated door staff',
+        operationId: 'listStaffEvents',
+        security: asUser,
+        responses: {
+          200: { description: 'Assigned events.', ...json({ type: 'object', properties: { events: { type: 'array', items: ref('EventDetail') } } }) },
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+        },
       },
     },
     '/api/events': {
@@ -117,10 +193,25 @@ export const openApiDocument = {
         summary: 'View an event',
         description: 'A published event, or your own draft. Includes each tier with its seats left.',
         operationId: 'getEvent',
-        // Anyone can view a published event; send x-user-id to see your own draft.
-        security: [{}, { UserId: [] }],
+        security: [{}, { BearerAuth: [] }],
         parameters: [eventIdParam],
         responses: { 200: { description: 'The event and its tiers.', ...json(ref('EventDetail')) }, 404: errors.notFound },
+      },
+      patch: {
+        tags: ['Events'],
+        summary: 'Edit an event',
+        description: 'Only the owning organizer can edit title, city, venue or future startsAt.',
+        operationId: 'updateEvent',
+        security: asUser,
+        parameters: [eventIdParam],
+        requestBody: { required: true, ...json(ref('NewEvent')) },
+        responses: {
+          200: { description: 'The updated event.', ...json(ref('EventDetail')) },
+          400: errors.validation,
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+          404: errors.notFound,
+        },
       },
     },
     '/api/events/{id}/tiers': {
@@ -175,6 +266,16 @@ export const openApiDocument = {
       },
     },
     '/api/bookings': {
+      get: {
+        tags: ['Bookings'],
+        summary: 'List authenticated user bookings (S13)',
+        operationId: 'listMyBookings',
+        security: asUser,
+        responses: {
+          200: { description: 'Caller bookings.', ...json({ type: 'object', properties: { bookings: { type: 'array', items: ref('Booking') } } }) },
+          401: errors.unauthenticated,
+        },
+      },
       post: {
         tags: ['Bookings'],
         summary: 'Book tickets',
@@ -209,14 +310,14 @@ export const openApiDocument = {
     '/api/bookings/{reference}/pay': {
       post: {
         tags: ['Bookings'],
-        summary: 'Pay for a booking (mock)',
+        summary: 'Pay for a booking (sandbox simulation)',
         description: [
-          'Pays a `pending` booking with a mock payment token. No card number is ever sent. (S07)',
+          'Pays a `pending` booking with a simulated payment token. No raw card numbers or CVVs are ever sent. (S07)',
           '',
-          '- `tok_success` pays.',
-          '- `tok_declined` is declined: you get `402 PAYMENT_DECLINED`, the booking stays pending, and you can try again.',
+          '- `tok_success`, `tok_verve_success`, `tok_bank_transfer`, `tok_ussd_success` succeed.',
+          '- `tok_declined` / `tok_verve_declined` return `402 PAYMENT_DECLINED` while keeping the booking pending so the attendee can retry.',
           '',
-          'Paying a paid or cancelled booking is refused with `INVALID_TRANSITION`, and the card is never charged twice.',
+          'Paying an expired hold returns `409 BOOKING_EXPIRED`. Paying a paid or cancelled booking returns `409 INVALID_TRANSITION`.',
         ].join('\n'),
         operationId: 'pay',
         security: asUser,
@@ -226,45 +327,169 @@ export const openApiDocument = {
           ...json({
             type: 'object',
             required: ['paymentToken'],
-            properties: { paymentToken: { type: 'string', enum: ['tok_success', 'tok_declined'] } },
+            properties: {
+              paymentToken: {
+                type: 'string',
+                enum: ['tok_success', 'tok_verve_success', 'tok_bank_transfer', 'tok_ussd_success', 'tok_declined', 'tok_verve_declined'],
+              },
+            },
           }),
         },
         responses: {
           200: { description: 'The booking, now paid.', ...json(ref('Booking')) },
           400: errors.validation,
           401: errors.unauthenticated,
-          402: errorResponse('The mock card was declined.', ['PAYMENT_DECLINED']),
+          402: errorResponse('The simulated payment was declined.', ['PAYMENT_DECLINED']),
           403: errors.forbidden,
           404: errors.notFound,
-          409: errorResponse('The booking is already paid or cancelled.', ['INVALID_TRANSITION']),
+          409: errorResponse('The booking hold expired or is already paid/cancelled.', ['BOOKING_EXPIRED', 'INVALID_TRANSITION']),
         },
       },
     },
     '/api/bookings/{reference}/cancel': {
       post: {
         tags: ['Bookings'],
-        summary: 'Cancel an unpaid booking',
-        description: 'Cancels a `pending` booking and gives its seats back. Paid bookings need a refund, which arrives in Build 8.',
+        summary: 'Cancel a booking & apply refund policy (S09)',
+        description: 'Cancels a `pending` booking or refunds a `paid` booking based on time to event (>=7d 100%, >=2d 50%, <2d 0%) and releases seats atomically once.',
         operationId: 'cancel',
         security: asUser,
         parameters: [referenceParam],
         responses: {
-          200: { description: 'The booking, now cancelled.', ...json(ref('Booking')) },
+          200: { description: 'The booking, now cancelled or refunded.', ...json(ref('Booking')) },
           401: errors.unauthenticated,
           403: errors.forbidden,
           404: errors.notFound,
-          409: errorResponse('The booking is paid or already cancelled.', ['INVALID_STATE', 'INVALID_TRANSITION']),
+          409: errorResponse('The booking is already cancelled/refunded or the event has started.', ['INVALID_STATE', 'INVALID_TRANSITION', 'EVENT_STARTED']),
+        },
+      },
+    },
+    '/api/events/{id}/bookings': {
+      get: {
+        tags: ['Events'],
+        summary: 'List bookings for an organizer-owned event',
+        operationId: 'listEventBookings',
+        security: asUser,
+        parameters: [eventIdParam],
+        responses: {
+          200: { description: 'Bookings for this event.', ...json({ type: 'object', properties: { bookings: { type: 'array', items: ref('Booking') } } }) },
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+          404: errors.notFound,
+        },
+      },
+    },
+    '/api/events/{id}/staff': {
+      post: {
+        tags: ['Events'],
+        summary: 'Assign a staff user to scan tickets for an event',
+        operationId: 'assignStaff',
+        security: asUser,
+        parameters: [eventIdParam],
+        requestBody: { required: true, ...json({ type: 'object', properties: { email: { type: 'string' }, staffId: { type: 'string' } } }) },
+        responses: {
+          201: { description: 'Staff assigned.', ...json({ type: 'object', properties: { eventId: { type: 'string' }, staffId: { type: 'string' } } }) },
+          400: errors.validation,
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+          404: errors.notFound,
+        },
+      },
+    },
+    '/api/bookings/{reference}/token': {
+      get: {
+        tags: ['Bookings'],
+        summary: 'Get HMAC-SHA256 signed QR ticket token (S14)',
+        operationId: 'getTicketToken',
+        security: asUser,
+        parameters: [referenceParam],
+        responses: {
+          200: { description: 'Signed ticket token.', ...json({ type: 'object', properties: { token: { type: 'string' }, reference: { type: 'string' } } }) },
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+          404: errors.notFound,
+          409: errorResponse('Booking is not paid.', ['INVALID_STATE']),
+        },
+      },
+    },
+    '/api/waitlist': {
+      get: {
+        tags: ['Waitlist'],
+        summary: 'Get caller waitlist entries or tier status (S11)',
+        operationId: 'getWaitlist',
+        security: asUser,
+        responses: {
+          200: { description: 'Waitlist status or entries.', ...json({ type: 'object' }) },
+          401: errors.unauthenticated,
+        },
+      },
+      post: {
+        tags: ['Waitlist'],
+        summary: 'Join waitlist for a sold-out tier (S11)',
+        operationId: 'joinWaitlist',
+        security: asUser,
+        requestBody: { required: true, ...json({ type: 'object', required: ['tierId'], properties: { tierId: { type: 'string' }, quantity: { type: 'integer', minimum: 1, maximum: 10 } } }) },
+        responses: {
+          201: { description: 'Added to waitlist.', ...json(ref('WaitlistEntry')) },
+          400: errorResponse('Tier is not sold out.', ['NOT_SOLD_OUT', 'VALIDATION']),
+          401: errors.unauthenticated,
+          409: errorResponse('Already on waitlist.', ['ALREADY_ON_WAITLIST']),
+        },
+      },
+    },
+    '/api/waitlist/{id}/accept': {
+      post: {
+        tags: ['Waitlist'],
+        summary: 'Accept a timed waitlist seat offer (S12)',
+        operationId: 'acceptWaitlistOffer',
+        security: asUser,
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: {
+          200: { description: 'Offer accepted.', ...json(ref('WaitlistEntry')) },
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+          409: errorResponse('Offer expired or invalid state.', ['OFFER_EXPIRED', 'INVALID_STATE']),
+        },
+      },
+    },
+    '/api/checkin': {
+      post: {
+        tags: ['Check-in'],
+        summary: 'Verify and atomically check in a signed QR ticket (S14, S15)',
+        operationId: 'checkIn',
+        security: asUser,
+        requestBody: { required: true, ...json({ type: 'object', required: ['token'], properties: { token: { type: 'string' }, eventId: { type: 'string' } } }) },
+        responses: {
+          200: { description: 'Ticket admitted.', ...json({ type: 'object', properties: { status: { const: 'checked_in' }, reference: { type: 'string' }, checkedInAt: { type: 'string', format: 'date-time' } } }) },
+          400: errorResponse('Forged or invalid token.', ['INVALID_TOKEN', 'VALIDATION']),
+          401: errors.unauthenticated,
+          403: errors.forbidden,
+          409: errorResponse('Duplicate scan or invalid booking status.', ['DUPLICATE_SCAN', 'INVALID_STATE']),
+          429: errorResponse('Rate limited.', ['RATE_LIMITED']),
+        },
+      },
+    },
+    '/api/checkin/batch': {
+      post: {
+        tags: ['Check-in'],
+        summary: 'Sync offline-buffered venue door scans',
+        operationId: 'checkInBatch',
+        security: asUser,
+        requestBody: { required: true, ...json({ type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object' } } } }) },
+        responses: {
+          200: { description: 'Batch sync summary.', ...json({ type: 'object', properties: { processed: { type: 'integer' }, successful: { type: 'array' }, failed: { type: 'array' } } }) },
+          401: errors.unauthenticated,
+          403: errors.forbidden,
         },
       },
     },
   },
   components: {
     securitySchemes: {
-      UserId: {
-        type: 'apiKey',
-        in: 'header',
-        name: 'x-user-id',
-        description: 'Who is calling, for example `ada` or `org-1`. Stands in for login until Build 7.',
+      BearerAuth: {
+        type: 'http',
+        scheme: 'bearer',
+        bearerFormat: 'JWT',
+        description: 'Signed HS256 JWT returned by POST /api/auth/login or POST /api/auth/signup.',
       },
     },
     schemas: {
@@ -353,6 +578,52 @@ export const openApiDocument = {
           createdAt: { type: 'string', format: 'date-time' },
           paidAt: { type: 'string', format: 'date-time' },
           cancelledAt: { type: 'string', format: 'date-time' },
+          checkedInAt: { type: 'string', format: 'date-time' },
+          holdUntil: { type: 'string', format: 'date-time' },
+        },
+      },
+      User: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          role: { type: 'string', enum: ['attendee', 'organizer', 'staff'] },
+        },
+      },
+      SignupRequest: {
+        type: 'object',
+        required: ['email', 'password'],
+        properties: {
+          name: { type: 'string' },
+          email: { type: 'string', format: 'email' },
+          password: { type: 'string', minLength: 8 },
+          role: { type: 'string', enum: ['attendee', 'organizer', 'staff'], default: 'attendee' },
+        },
+      },
+      LoginRequest: {
+        type: 'object',
+        required: ['email', 'password'],
+        properties: {
+          email: { type: 'string', format: 'email' },
+          password: { type: 'string' },
+        },
+      },
+      AuthResponse: {
+        type: 'object',
+        properties: {
+          user: ref('User'),
+          token: { type: 'string' },
+        },
+      },
+      WaitlistEntry: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          tierId: { type: 'string' },
+          quantity: { type: 'integer' },
+          status: { type: 'string', enum: ['waiting', 'offered', 'accepted', 'expired'] },
+          offerExpiresAt: { type: 'string', format: 'date-time' },
         },
       },
     },

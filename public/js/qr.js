@@ -280,14 +280,47 @@ export function generateQrSvg(text, { size = 200, color = '#000000', bgColor = '
 }
 
 /**
- * Render a QR code into a DOM container element.
+ * Render a QR code into a DOM container element using pure SVG DOM nodes (zero innerHTML).
  * @param {HTMLElement} container
  * @param {string} text
  * @param {object} [options]
  */
-export function renderQrCode(container, text, options = {}) {
+export function renderQrCode(container, text, { size = 200, color = '#000000', bgColor = '#ffffff' } = {}) {
   if (!container) return;
-  container.innerHTML = generateQrSvg(text, options);
+  const matrix = createQrMatrix(text);
+  const count = matrix.length;
+  const padding = 2;
+  const totalSize = count + padding * 2;
+
+  let pathData = '';
+  for (let r = 0; r < count; r++) {
+    for (let c = 0; c < count; c++) {
+      if (matrix[r][c]) {
+        pathData += `M${c + padding},${r + padding}h1v1h-1z `;
+      }
+    }
+  }
+
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${totalSize} ${totalSize}`);
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', 'Ticket QR Code');
+
+  const rect = document.createElementNS(NS, 'rect');
+  rect.setAttribute('width', String(totalSize));
+  rect.setAttribute('height', String(totalSize));
+  rect.setAttribute('fill', bgColor);
+
+  const path = document.createElementNS(NS, 'path');
+  path.setAttribute('d', pathData);
+  path.setAttribute('fill', color);
+
+  svg.append(rect, path);
+  container.replaceChildren(svg);
 }
 
 export default {

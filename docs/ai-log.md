@@ -79,6 +79,17 @@ Every time you give an AI tool a significant prompt, add an entry. Three lines e
 - **What came back:** Extensions to `src/lib/mockPaymentGateway.js` for Verve, USSD and bank transfer tokens, interactive checkout tabs in `public/js/pages/event.js`, WhatsApp direct-to-chat sharing in `public/js/pages/tickets.js`, `checkInBatch` domain logic in `src/services/checkinService.js` and `src/http/routes.js`, offline buffer and network status detection in `public/js/pages/checkin.js`, updated seeds in `scripts/seed.js` and `public/js/mockData.js`, and test suites verifying batch synchronization and payment simulation.
 - **What was wrong (or "nothing"):** Offline check-in initially relied solely on `navigator.onLine`; however, mobile browsers inside crowded venue halls often appear connected while HTTP requests hang or fail due to cellular packet loss. Added an automatic fallback that catches `NETWORK_ERROR` exceptions during check-in fetch calls and seamlessly redirects them into the venue's local offline buffer without failing the attendee at the door.
 
+## Final Audit, Security Hardening & UI/UX Overhaul (Branch: build-9-final-polish)
+
+### Prompt 1: Capstone PDF compliance audit, security hardening, and full UI/UX redesign
+- **What I asked:** Audit the entire project against the Capstone PDF and Builds 1–9, seed loginable virtual accounts for all 3 roles, fix all role-isolation and expiry gaps, and redesign all 6 frontend pages with a cohesive zero-dependency UI/UX (inspired by OPay, Spotify, Canva, Fiverr, Temu, and WhatsApp) plus Excel-safe CSV export, native `BarcodeDetector` camera scanning, `@media print` ticket passes, and Group 139 submission docs.
+- **What came back:** Default-deny `staff_assignments` enforcement, organizer event editing (`PATCH /api/events/:id`) with past-date guard, organizer own-event bookings (`GET /api/events/:id/bookings`), lazy+30s interval hold expiry returning `BOOKING_EXPIRED`, dev-only `DEMO_MODE` via `GET /api/meta`, OpenAPI `v1.0.0`, `/docs` CSP fix, `test/hardening.test.js` (198 tests total), unified `shell.js` + `styles.css` dark/light design system, procedural `createElementNS` SVG posters, OPay sandbox payment drawer, Wallet Waitlist & Offers tab, `@media print` passes, and `docs/Group-139-Submission-Report.md`.
+- **What was wrong (caught during plan review before coding):**
+  1. **Fail-Open Staff Auth Loophole:** The first draft proposed checking `isStaffAssignedToEvent` only if a staff user had assignment rows, which would have allowed any newly self-registered unassigned staff member to scan tickets for every event. Fixed to strict default-deny (`!isStaffAssignedToEvent` always returns `403 FORBIDDEN`).
+  2. **Production Demo Credentials & Offline Labeling:** Hardcoded demo accounts and auto-seeding must never run in production; gated both behind `NODE_ENV !== 'production'` (`GET /api/meta`). Also corrected offline check-in labels to accurately state *"Queued Locally — Pending Online Signature Sync"* instead of claiming offline HMAC verification.
+  3. **Base64url & CSV Hygiene:** Replaced raw `atob()` on offline tokens with a proper UTF-8 `base64url` decoder, and added UTF-8 BOM (`\uFEFF`) plus CSV formula-injection neutralization (`^[=+\-@\t\r]`) on Organizer CSV exports.
+
+
 
 
 

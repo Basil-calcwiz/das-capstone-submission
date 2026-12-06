@@ -1,6 +1,7 @@
 // API routes. Each handler only translates HTTP into a service call and the
 // result back into HTTP. No business rules here.
 
+import { isDemoMode } from '../config.js';
 import { DomainError } from '../domain/errors.js';
 import { createRateLimiter } from '../lib/rateLimit.js';
 import { signTicketToken } from '../lib/ticketToken.js';
@@ -38,6 +39,11 @@ export function registerApiRoutes(
   const checkinLimiter = createRateLimiter({ windowMs: 60 * 1000, maxRequests: 100 });
 
   router.get('/openapi.json', () => ({ status: 200, body: openApiDocument }));
+
+  router.get('/api/meta', () => ({
+    status: 200,
+    body: { demoMode: isDemoMode() },
+  }));
 
   // --- BUILD 7 AUTHENTICATION ROUTES ---
   if (authService) {
@@ -86,7 +92,7 @@ export function registerApiRoutes(
         const entry = await waitlistService.getStatus(actorId, query.tierId);
         return { status: 200, body: entry || null };
       }
-      return { status: 200, body: null };
+      return { status: 200, body: { waitlist: await waitlistService.listForUser(actorId) } };
     });
 
     router.post('/api/waitlist', async ({ request, body }) => {
@@ -113,9 +119,41 @@ export function registerApiRoutes(
   }
 
   // --- EVENTS ---
+  router.get('/api/organizer/events', async ({ request }) => {
+    const authUser = getUserFromRequest(request);
+    const actorId = userId(request);
+    if (!actorId) throw new DomainError('UNAUTHENTICATED', 'Authentication required');
+    if (authUser && !authUser.isLegacy && authUser.role !== 'organizer') {
+      throw new DomainError('FORBIDDEN', 'Only organizers can view their organizer dashboard');
+    }
+    return {
+      status: 200,
+      body: { events: await eventService.listOrganizerEvents(actorId) },
+    };
+  });
+
+  router.get('/api/staff/events', async ({ request }) => {
+    const authUser = getUserFromRequest(request);
+    const actorId = userId(request);
+    if (!actorId) throw new DomainError('UNAUTHENTICATED', 'Authentication required');
+    if (authUser && !authUser.isLegacy && authUser.role !== 'staff' && authUser.role !== 'organizer') {
+      throw new DomainError('FORBIDDEN', 'Only staff or organizers can view check-in gate events');
+    }
+    if (authUser?.role === 'organizer') {
+      return {
+        status: 200,
+        body: { events: await eventService.listOrganizerEvents(actorId) },
+      };
+    }
+    return {
+      status: 200,
+      body: { events: await eventService.listStaffEvents(actorId) },
+    };
+  });
+
   router.post('/api/events', async ({ request, body }) => {
     const authUser = getUserFromRequest(request);
-    if (authUser && !authUser.isLegacy && authUser.role && authUser.role !== 'organizer' && authUser.role !== 'staff') {
+    if (authUser && !authUser.isLegacy && authUser.role !== 'organizer') {
       throw new DomainError('FORBIDDEN', 'Only organizers can create events');
     }
     return {
@@ -129,10 +167,48 @@ export function registerApiRoutes(
     body: { events: await eventService.searchPublishedEvents(searchCriteria(query), query.sort || 'date') },
   }));
 
-  router.get('/api/events/:id', async ({ request, params }) => ({
-    status: 200,
-    body: await eventService.getEvent(userId(request), params.id),
-  }));
+  router.get('/api/events/:id', async ({ request, params }) => {
+    if (bookingService?.expireStaleHolds) {
+      await bookingService.expireStaleHolds();
+    }
+    return {
+      status: 200,
+      body: await eventService.getEvent(userId(request), params.id),
+    };
+  });
+
+  router.patch('/api/events/:id', async ({ request, params, body }) => {
+    const authUser = getUserFromRequest(request);
+    if (authUser && !authUser.isLegacy && authUser.role !== 'organizer') {
+      throw new DomainError('FORBIDDEN', 'Only organizers can edit events');
+    }
+    return {
+      status: 200,
+      body: await eventService.updateEvent(userId(request), params.id, body),
+    };
+  });
+
+  router.get('/api/events/:id/bookings', async ({ request, params }) => {
+    const authUser = getUserFromRequest(request);
+    if (authUser && !authUser.isLegacy && authUser.role !== 'organizer') {
+      throw new DomainError('FORBIDDEN', 'Only organizers can view event bookings');
+    }
+    return {
+      status: 200,
+      body: { bookings: await eventService.listEventBookings(userId(request), params.id) },
+    };
+  });
+
+  router.post('/api/events/:id/staff', async ({ request, params, body }) => {
+    const authUser = getUserFromRequest(request);
+    if (authUser && !authUser.isLegacy && authUser.role !== 'organizer') {
+      throw new DomainError('FORBIDDEN', 'Only organizers can assign door staff');
+    }
+    return {
+      status: 201,
+      body: await eventService.assignStaff(userId(request), params.id, body),
+    };
+  });
 
   router.post('/api/events/:id/tiers', async ({ request, params, body }) => ({
     status: 201,
@@ -211,6 +287,7 @@ export function registerApiRoutes(
       }
 
       const result = await checkinService.checkIn({
+        actorId: authUser?.id || actorId,
         actorRole: role,
         token,
         eventId: body?.eventId,
@@ -236,6 +313,7 @@ export function registerApiRoutes(
 
       const items = Array.isArray(body?.items) ? body.items : [];
       const result = await checkinService.checkInBatch({
+        actorId: authUser?.id || actorId,
         actorRole: role,
         items,
       });

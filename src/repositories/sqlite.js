@@ -99,6 +99,7 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
        WHERE id = ?`,
     ),
     listEvents: db.prepare('SELECT * FROM events ORDER BY rowid'),
+    listEventsByOrganizer: db.prepare('SELECT * FROM events WHERE organizer_id = ? ORDER BY rowid DESC'),
 
     insertTier: db.prepare(
       `INSERT INTO ticket_tiers (id, event_id, name, price_cents, capacity, sold)
@@ -126,6 +127,7 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     ),
     findBookingByReference: db.prepare('SELECT * FROM bookings WHERE reference = ?'),
     listBookingsForUser: db.prepare('SELECT * FROM bookings WHERE user_id = ? ORDER BY rowid DESC'),
+    listBookingsForEvent: db.prepare('SELECT * FROM bookings WHERE event_id = ? ORDER BY rowid DESC'),
     updateBooking: db.prepare(
       `UPDATE bookings SET status = ?, charge_id = ?, paid_at = ?, cancelled_at = ?, checked_in_at = ?
        WHERE reference = ?`,
@@ -158,6 +160,24 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     ),
     listExpiredWaitlistOffers: db.prepare(
       `SELECT * FROM waitlist WHERE status = 'offered' AND offer_expires_at < ?`,
+    ),
+    listWaitlistForUser: db.prepare(
+      `SELECT * FROM waitlist WHERE user_id = ? AND status IN ('waiting', 'offered') ORDER BY rowid DESC`,
+    ),
+    listWaitlistForTier: db.prepare(
+      `SELECT * FROM waitlist WHERE tier_id = ? AND status IN ('waiting', 'offered') ORDER BY rowid ASC`,
+    ),
+    assignStaffToEvent: db.prepare(
+      `INSERT OR IGNORE INTO staff_assignments (event_id, staff_id, assigned_at) VALUES (?, ?, ?)`,
+    ),
+    isStaffAssignedToEvent: db.prepare(
+      `SELECT 1 AS assigned FROM staff_assignments WHERE event_id = ? AND staff_id = ?`,
+    ),
+    listAssignedEventsForStaff: db.prepare(
+      `SELECT e.* FROM events e
+       INNER JOIN staff_assignments sa ON sa.event_id = e.id
+       WHERE sa.staff_id = ?
+       ORDER BY e.starts_at ASC`,
     ),
   };
 
@@ -219,6 +239,9 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     async listEvents() {
       return sql.listEvents.all().map(toEvent);
     },
+    async listEventsByOrganizer(organizerId) {
+      return sql.listEventsByOrganizer.all(organizerId).map(toEvent);
+    },
 
     async insertTier(tier) {
       sql.insertTier.run(tier.id, tier.eventId, tier.name, tier.priceCents, tier.capacity, tier.sold);
@@ -268,6 +291,9 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     },
     async listBookingsForUser(userId) {
       return sql.listBookingsForUser.all(userId).map(toBooking);
+    },
+    async listBookingsForEvent(eventId) {
+      return sql.listBookingsForEvent.all(eventId).map(toBooking);
     },
     async updateBooking(booking) {
       sql.updateBooking.run(
@@ -344,6 +370,25 @@ export function createSqliteRepository({ path, db = openDatabase(path) } = {}) {
     },
     async listExpiredWaitlistOffers(nowIso) {
       return sql.listExpiredWaitlistOffers.all(nowIso).map(toWaitlist);
+    },
+    async listWaitlistForUser(userId) {
+      return sql.listWaitlistForUser.all(userId).map(toWaitlist);
+    },
+    async listWaitlistForTier(tierId) {
+      return sql.listWaitlistForTier.all(tierId).map(toWaitlist);
+    },
+
+    // --- STAFF ASSIGNMENT METHODS ---
+    async assignStaffToEvent(eventId, staffId) {
+      sql.ensureUser.run(staffId);
+      sql.assignStaffToEvent.run(eventId, staffId, new Date().toISOString());
+      return { eventId, staffId };
+    },
+    async isStaffAssignedToEvent(eventId, staffId) {
+      return Boolean(sql.isStaffAssignedToEvent.get(eventId, staffId));
+    },
+    async listAssignedEventsForStaff(staffId) {
+      return sql.listAssignedEventsForStaff.all(staffId).map(toEvent);
     },
 
     close() {
