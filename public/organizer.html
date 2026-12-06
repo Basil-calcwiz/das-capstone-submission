@@ -3,32 +3,32 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Organizer Dashboard | Event Ticketing</title>
+    <title>Organizer Studio | PulseTix — Event Ticketing</title>
     <link rel="stylesheet" href="/css/styles.css">
   </head>
   <body>
-    <header class="site-header">
-      <a class="brand" href="/">Event Ticketing</a>
-      <nav class="nav-links">
-        <a href="/">Browse</a>
-        <a href="/tickets">My Tickets</a>
-        <a href="/organizer" style="text-decoration: underline;">Organizer</a>
-        <a href="/login" id="nav-login">Login</a>
-        <a href="/docs">API docs</a>
-      </nav>
-    </header>
+    <header class="site-header"></header>
     <main>
-      <h1>Organizer Dashboard</h1>
-      <p id="auth-check" role="status" class="status"></p>
+      <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+        <div>
+          <h1 style="margin: 0;">Organizer Studio</h1>
+          <p class="meta" style="margin-top: 4px;">Create, edit, publish events, assign door staff, and inspect bookings &amp; revenue for your own events only.</p>
+        </div>
+        <button type="button" id="btn-toggle-create" class="primary" style="display: none;">+ Create New Event</button>
+      </div>
+
+      <div id="auth-check"></div>
 
       <section id="dashboard-content" style="display: none;">
-        <!-- STEP 1: CREATE EVENT -->
-        <div class="card" style="margin-bottom: 24px;">
-          <h2>1. Create a New Event</h2>
+        <div id="kpi-strip" class="kpi-grid"></div>
+
+        <!-- CREATE EVENT CARD -->
+        <div id="create-card" class="card" style="padding: 20px; margin-bottom: 24px; display: none;">
+          <h2 style="margin-top: 0;">Create New Draft Event</h2>
           <p id="create-event-error" role="alert" class="error"></p>
           <form id="form-create-event">
             <div class="filters">
-              <div class="field">
+              <div class="field" style="flex: 1; min-width: 200px;">
                 <label for="event-title">Event Title</label>
                 <input id="event-title" name="title" type="text" required placeholder="e.g. Lagos Developer Fest">
               </div>
@@ -44,44 +44,21 @@
                 <label for="event-date">Date &amp; Time</label>
                 <input id="event-date" name="startsAt" type="datetime-local" required>
               </div>
-              <button type="submit" class="primary">Create Draft Event</button>
+              <button type="submit" class="primary">Create Draft</button>
             </div>
           </form>
         </div>
 
-        <!-- STEP 2: ADD TIERS & PUBLISH -->
-        <div id="tier-section" class="card" style="display: none; margin-bottom: 24px;">
-          <h2 id="active-event-title">Event Ticket Tiers</h2>
-          <p id="active-event-meta" class="meta"></p>
+        <!-- MAIN STUDIO WORKSPACE -->
+        <div class="studio-grid">
+          <aside class="card" style="padding: 16px;">
+            <h2 style="margin: 0 0 12px; font-size: 1.05rem;">My Events</h2>
+            <div id="my-events-list"></div>
+          </aside>
 
-          <form id="form-add-tier" style="margin-top: 16px;">
-            <p id="tier-error" role="alert" class="error"></p>
-            <div class="filters">
-              <div class="field">
-                <label for="tier-name">Tier Name</label>
-                <input id="tier-name" name="name" type="text" required placeholder="e.g. Regular, VIP">
-              </div>
-              <div class="field">
-                <label for="tier-price">Price in Naira (₦)</label>
-                <input id="tier-price" name="priceNaira" type="number" min="0" step="50" required placeholder="e.g. 5000">
-              </div>
-              <div class="field">
-                <label for="tier-capacity">Capacity (Seats)</label>
-                <input id="tier-capacity" name="capacity" type="number" min="1" required placeholder="e.g. 100">
-              </div>
-              <button type="submit" class="primary">Add Tier</button>
-            </div>
-          </form>
-
-          <div style="margin-top: 24px;">
-            <h3>Current Tiers</h3>
-            <ul id="active-tiers-list" class="tier-list" style="margin-bottom: 16px;"></ul>
-            <div style="display: flex; gap: 12px; align-items: center;">
-              <button id="btn-publish" class="primary" type="button">Publish Event to Public</button>
-              <button id="btn-unpublish" type="button" style="display: none;">Unpublish Event</button>
-              <span id="publish-status" class="status"></span>
-            </div>
-          </div>
+          <section id="event-workspace" class="card" style="padding: 22px;">
+            <p class="meta">Select an event on the left or create a new draft to manage tiers, edits, staff, and bookings.</p>
+          </section>
         </div>
       </section>
     </main>

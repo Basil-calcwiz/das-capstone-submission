@@ -3,48 +3,42 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Event Ticketing</title>
+    <title>PulseTix — Event Ticketing</title>
     <link rel="stylesheet" href="/css/styles.css">
   </head>
   <body>
-    <header class="site-header">
-      <a class="brand" href="/">Event Ticketing</a>
-      <nav class="nav-links">
-        <a href="/">Browse</a>
-        <a href="/tickets">My Tickets</a>
-        <a href="/organizer">Organizer</a>
-        <a href="/login">Login</a>
-        <a href="/docs">API docs</a>
-      </nav>
-    </header>
+    <header class="site-header"></header>
     <main>
-      <h1>Find an event</h1>
+      <section class="hero">
+        <div class="hero-eyebrow">🎟️ Nigeria's Zero-Oversell Live Event Marketplace</div>
+        <h1>Discover unforgettable events across Nigeria.</h1>
+        <p>Instant Naira checkout, guaranteed atomic seat reservations, transparent refund protection, and tamper-proof QR entry passes.</p>
 
-      <form id="filters" class="filters">
-        <div class="field">
-          <label for="q">Search events</label>
-          <input id="q" name="q" type="search" placeholder="Title or venue">
-        </div>
-        <div class="field">
-          <label for="city">City</label>
-          <select id="city" name="city"><option value="">All cities</option></select>
-        </div>
-        <div class="field">
-          <label for="maxPrice">Maximum price (₦)</label>
-          <input id="maxPrice" name="maxPrice" type="number" min="0" step="100" inputmode="numeric">
-        </div>
-        <div class="field">
-          <label for="sort">Sort by</label>
-          <select id="sort" name="sort">
-            <option value="date">Date</option>
-            <option value="price">Price</option>
-            <option value="availability">Availability</option>
+        <form id="filters" class="hero-search">
+          <input id="q" name="q" type="search" placeholder="Search concerts, tech summits, venues…" aria-label="Search events">
+          <select id="city" name="city" aria-label="City">
+            <option value="">All Cities</option>
           </select>
-        </div>
-        <button type="submit" class="primary">Apply</button>
-      </form>
+          <input id="maxPrice" name="maxPrice" type="number" min="0" step="500" inputmode="numeric" placeholder="Max price (₦)" aria-label="Maximum price in Naira">
+          <select id="sort" name="sort" aria-label="Sort by">
+            <option value="date">Soonest First</option>
+            <option value="price">Cheapest First</option>
+            <option value="availability">Most Seats Left</option>
+          </select>
+          <button type="submit" class="primary">Explore</button>
+        </form>
 
-      <p id="status" role="status" class="status"></p>
+        <div class="hero-pills">
+          <span class="trust-pill">⚡ Atomic Zero-Oversell Engine</span>
+          <span class="trust-pill">🔒 HMAC-SHA256 Signed QR Passes</span>
+          <span class="trust-pill">💳 Verve · Bank Transfer · USSD</span>
+          <span class="trust-pill">♻️ 100% / 50% Automatic Refunds</span>
+        </div>
+      </section>
+
+      <div id="city-chips" class="chip-bar" role="group" aria-label="Quick city and availability filters"></div>
+
+      <p id="status" role="status" class="status" style="margin-bottom: 16px;"></p>
       <ul id="events" class="event-list"></ul>
     </main>
     <script type="module" src="/js/pages/home.js"></script>

@@ -3,23 +3,22 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>My Tickets | Event Ticketing</title>
+    <title>My Tickets &amp; Wallet | PulseTix — Event Ticketing</title>
     <link rel="stylesheet" href="/css/styles.css">
   </head>
   <body>
-    <header class="site-header">
-      <a class="brand" href="/">Event Ticketing</a>
-      <nav class="nav-links">
-        <a href="/">Browse</a>
-        <a href="/tickets" style="text-decoration: underline;">My Tickets</a>
-        <a href="/organizer">Organizer</a>
-        <a href="/login" id="nav-login">Login</a>
-        <a href="/docs">API docs</a>
-      </nav>
-    </header>
+    <header class="site-header"></header>
     <main>
-      <h1>My Bookings &amp; Tickets</h1>
-      <p id="page-status" role="status" class="status">Loading your bookings…</p>
+      <div class="no-print" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+        <div>
+          <h1 style="margin: 0;">My Tickets &amp; Waitlist Wallet</h1>
+          <p class="meta" style="margin-top: 4px;">Your cryptographically signed QR entry passes, refund controls, and FIFO waitlist offers.</p>
+        </div>
+        <button type="button" id="btn-print-passes" class="secondary">🖨️ Print Passes</button>
+      </div>
+
+      <div id="wallet-tabs" class="tabs no-print" role="tablist"></div>
+      <p id="page-status" role="status" class="status"></p>
       <div id="booking-list"></div>
     </main>
     <script type="module" src="/js/pages/tickets.js"></script>

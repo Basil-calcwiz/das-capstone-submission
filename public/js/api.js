@@ -1,10 +1,9 @@
 // The API seam. Pages call only these functions and never call fetch directly.
-// In Build 7, this file connects to the real REST API with Authorization Bearer tokens.
 
 import { getToken } from './session.js';
 
-function apiError(status, code, message) {
-  return Object.assign(new Error(message), { status, code });
+function apiError(status, code, message, details) {
+  return Object.assign(new Error(message), { status, code, details });
 }
 
 async function request(path, { method = 'GET', body, query } = {}) {
@@ -50,10 +49,14 @@ async function request(path, { method = 'GET', body, query } = {}) {
   if (!response.ok) {
     const code = data?.error?.code || 'ERROR';
     const message = data?.error?.message || response.statusText || 'An error occurred';
-    throw apiError(response.status, code, message);
+    throw apiError(response.status, code, message, data?.error?.details);
   }
 
   return data;
+}
+
+export async function getMeta() {
+  return await request('/api/meta');
 }
 
 // GET /api/events -> { events: [...] }
@@ -142,6 +145,10 @@ export async function getWaitlistStatus(tierId) {
   });
 }
 
+export async function listMyWaitlist() {
+  return await request('/api/waitlist');
+}
+
 // --- BUILD 9 CHECK-IN & TICKET TOKEN CALLS ---
 
 export async function getTicketToken(reference) {
@@ -162,12 +169,27 @@ export async function checkInBatch({ items = [] } = {}) {
   });
 }
 
+export async function listStaffEvents() {
+  return await request('/api/staff/events');
+}
+
 // --- ORGANIZER OPERATIONS ---
+
+export async function listOrganizerEvents() {
+  return await request('/api/organizer/events');
+}
 
 export async function createEvent({ title, city, venue = '', startsAt }) {
   return await request('/api/events', {
     method: 'POST',
     body: { title, city, venue, startsAt },
+  });
+}
+
+export async function updateEvent(eventId, patch) {
+  return await request(`/api/events/${encodeURIComponent(eventId)}`, {
+    method: 'PATCH',
+    body: patch,
   });
 }
 
@@ -187,5 +209,16 @@ export async function publishEvent(eventId) {
 export async function unpublishEvent(eventId) {
   return await request(`/api/events/${encodeURIComponent(eventId)}/unpublish`, {
     method: 'POST',
+  });
+}
+
+export async function listEventBookings(eventId) {
+  return await request(`/api/events/${encodeURIComponent(eventId)}/bookings`);
+}
+
+export async function assignStaff(eventId, { email, staffId }) {
+  return await request(`/api/events/${encodeURIComponent(eventId)}/staff`, {
+    method: 'POST',
+    body: { email, staffId },
   });
 }
