@@ -9,15 +9,21 @@ function base64UrlDecode(str) {
   return Buffer.from(str, 'base64url').toString('utf8');
 }
 
+const DEV_TICKET_SECRET = 'dev-ticket-secret-local-only-not-for-production';
+
 function getSecret(explicitSecret) {
   const secret = explicitSecret || process.env.TICKET_SECRET;
   if (!secret) {
-    if (process.env.NODE_ENV === 'test') {
-      return 'test-ticket-secret-at-least-32-chars-long';
+    if (process.env.NODE_ENV === 'production') {
+      throw new DomainError('CONFIG_ERROR', 'TICKET_SECRET environment variable is required in production');
     }
-    throw new DomainError('CONFIG_ERROR', 'TICKET_SECRET environment variable is required');
+    return DEV_TICKET_SECRET;
   }
   return secret;
+}
+
+export function assertTicketSecretConfigured(explicitSecret) {
+  return getSecret(explicitSecret);
 }
 
 /**

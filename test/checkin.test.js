@@ -93,6 +93,7 @@ for (const [repoName, makeRepo] of [
         capacity: 10,
       });
       await eventService.publishEvent('org-1', event.id);
+      await repo.assignStaffToEvent(event.id, 'staff-1');
 
       const booking = await bookingService.book('attendee-1', { tierId: tier.id, quantity: 2 });
       await bookingService.pay('attendee-1', booking.reference, { paymentToken: 'tok_success' });
@@ -112,6 +113,7 @@ for (const [repoName, makeRepo] of [
       });
 
       const result = await checkinService.checkIn({
+        actorId: 'staff-1',
         actorRole: 'staff',
         token,
       });
@@ -134,6 +136,7 @@ for (const [repoName, makeRepo] of [
       await assert.rejects(
         async () => {
           await checkinService.checkIn({
+            actorId: 'attendee-1',
             actorRole: 'attendee',
             token,
           });
@@ -151,6 +154,7 @@ for (const [repoName, makeRepo] of [
       await assert.rejects(
         async () => {
           await checkinService.checkIn({
+            actorId: 'staff-1',
             actorRole: 'staff',
             token,
             eventId: 'some-other-event-id',
@@ -172,7 +176,7 @@ for (const [repoName, makeRepo] of [
       });
 
       // First scan: succeeds
-      await checkinService.checkIn({ actorRole: 'staff', token });
+      await checkinService.checkIn({ actorId: 'staff-1', actorRole: 'staff', token });
 
       // Advance time by 10 minutes
       clock.advance(10 * 60 * 1000);
@@ -180,7 +184,7 @@ for (const [repoName, makeRepo] of [
       // Second scan: rejected as duplicate, reveals first scan time
       await assert.rejects(
         async () => {
-          await checkinService.checkIn({ actorRole: 'staff', token });
+          await checkinService.checkIn({ actorId: 'staff-1', actorRole: 'staff', token });
         },
         (err) => err.code === 'DUPLICATE_SCAN' && err.details?.checkedInAt === '2026-12-15T17:00:00.000Z',
       );
@@ -197,7 +201,7 @@ for (const [repoName, makeRepo] of [
 
       await assert.rejects(
         async () => {
-          await checkinService.checkIn({ actorRole: 'staff', token });
+          await checkinService.checkIn({ actorId: 'staff-1', actorRole: 'staff', token });
         },
         (err) => err.code === 'INVALID_STATE',
       );
@@ -211,8 +215,8 @@ for (const [repoName, makeRepo] of [
 
       // Run two simultaneous check-ins
       const results = await Promise.allSettled([
-        checkinService.checkIn({ actorRole: 'staff', token }),
-        checkinService.checkIn({ actorRole: 'staff', token }),
+        checkinService.checkIn({ actorId: 'staff-1', actorRole: 'staff', token }),
+        checkinService.checkIn({ actorId: 'staff-1', actorRole: 'staff', token }),
       ]);
 
       const fulfilled = results.filter((r) => r.status === 'fulfilled');
@@ -230,6 +234,7 @@ for (const [repoName, makeRepo] of [
       const { booking, token, checkinService } = await setupEventAndBooking({ repo });
 
       const batchResult = await checkinService.checkInBatch({
+        actorId: 'staff-1',
         actorRole: 'staff',
         items: [
           { token, offlineScannedAt: '2026-12-15T18:00:00.000Z' },

@@ -40,6 +40,18 @@ export class Router {
     this.add('POST', path, handler);
   }
 
+  patch(path, handler) {
+    this.add('PATCH', path, handler);
+  }
+
+  put(path, handler) {
+    this.add('PUT', path, handler);
+  }
+
+  delete(path, handler) {
+    this.add('DELETE', path, handler);
+  }
+
   match(method, pathname) {
     const upperMethod = method.toUpperCase();
     const normalizedPath = this.#normalizePath(pathname);

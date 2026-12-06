@@ -22,7 +22,7 @@ export class CheckinService {
    * @param {string} [params.eventId] - optional event filter to prevent cross-event entry
    * @returns {Promise<object>}
    */
-  async checkIn({ actorRole, token, eventId } = {}) {
+  async checkIn({ actorId, actorRole, token, eventId } = {}) {
     if (actorRole !== 'staff' && actorRole !== 'organizer') {
       throw new DomainError('FORBIDDEN', 'Only staff or organizers can check in tickets');
     }
@@ -31,7 +31,7 @@ export class CheckinService {
     const payload = verifyTicketToken(token, { secret: this.#secret });
     const reference = payload.reference;
 
-    // 2. If eventId is provided, verify upfront that booking belongs to event
+    // 2. Load booking & enforce event context + strict default-deny authorization
     const bookingBefore = await this.#repo.findBookingByReference(reference);
     if (!bookingBefore) {
       throw new DomainError('NOT_FOUND', 'Booking not found');
@@ -39,6 +39,18 @@ export class CheckinService {
 
     if (eventId && bookingBefore.eventId !== eventId) {
       throw new DomainError('INVALID_STATE', 'Ticket is for a different event');
+    }
+
+    if (actorRole === 'staff') {
+      const assigned = actorId && (await this.#repo.isStaffAssignedToEvent(bookingBefore.eventId, actorId));
+      if (!assigned) {
+        throw new DomainError('FORBIDDEN', 'You are not assigned to scan tickets for this event');
+      }
+    } else if (actorRole === 'organizer') {
+      const event = await this.#repo.findEvent(bookingBefore.eventId);
+      if (!event || event.organizerId !== actorId) {
+        throw new DomainError('FORBIDDEN', 'Organizers can only check in tickets for their own events');
+      }
     }
 
     // 3. Atomic single UPDATE status check-in: exactly one request can transition from 'paid'
@@ -83,7 +95,7 @@ export class CheckinService {
    * @param {Array<{ token: string, eventId?: string, offlineScannedAt?: string }>} params.items
    * @returns {Promise<{ processed: number, successful: Array<object>, failed: Array<object> }>}
    */
-  async checkInBatch({ actorRole, items = [] } = {}) {
+  async checkInBatch({ actorId, actorRole, items = [] } = {}) {
     if (actorRole !== 'staff' && actorRole !== 'organizer') {
       throw new DomainError('FORBIDDEN', 'Only staff or organizers can sync offline check-ins');
     }
@@ -94,6 +106,7 @@ export class CheckinService {
     for (const item of items) {
       try {
         const result = await this.checkIn({
+          actorId,
           actorRole,
           token: item.token,
           eventId: item.eventId,

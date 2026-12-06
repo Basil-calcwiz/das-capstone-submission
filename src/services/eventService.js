@@ -20,7 +20,7 @@ function requireObject(input) {
   return input;
 }
 
-export function createEventService({ repository }) {
+export function createEventService({ repository, now = () => new Date() }) {
   async function getEvent(eventId) {
     const event = await repository.findEvent(eventId);
     if (!event) throw new DomainError('NOT_FOUND', 'Event not found');
@@ -89,6 +89,113 @@ export function createEventService({ repository }) {
     async unpublishEvent(actorId, eventId) {
       const event = await getOwnEvent(requireActor(actorId), eventId);
       return withTiers(await repository.updateEvent({ ...event, status: 'draft' }));
+    },
+
+    async updateEvent(actorId, eventId, input) {
+      const event = await getOwnEvent(requireActor(actorId), eventId);
+      const patch = requireObject(input);
+
+      const nextTitle = patch.title !== undefined ? requireText(patch.title, 'title') : event.title;
+      const nextCity = patch.city !== undefined ? requireText(patch.city, 'city') : event.city;
+      const nextVenue = patch.venue !== undefined ? String(patch.venue).trim() : event.venue;
+
+      let nextStartsAt = event.startsAt;
+      if (patch.startsAt !== undefined) {
+        const parsedIso = requireDate(patch.startsAt, 'startsAt');
+        if (new Date(parsedIso).getTime() <= now().getTime()) {
+          throw new DomainError('VALIDATION', 'Event start time cannot be moved into the past');
+        }
+        nextStartsAt = parsedIso;
+      }
+
+      return withTiers(
+        await repository.updateEvent({
+          ...event,
+          title: nextTitle,
+          city: nextCity,
+          venue: nextVenue,
+          startsAt: nextStartsAt,
+        }),
+      );
+    },
+
+    async listOrganizerEvents(actorId) {
+      const organizerId = requireActor(actorId);
+      const events = await repository.listEventsByOrganizer(organizerId);
+      return Promise.all(
+        events.map(async (event) => {
+          const detail = await withTiers(event);
+          const bookings = await repository.listBookingsForEvent(event.id);
+          const activePaid = bookings.filter((b) => b.status === 'paid' || b.status === 'checked_in');
+          const revenueCents = activePaid.reduce((sum, b) => sum + b.amountCents, 0);
+          const checkedInTickets = bookings
+            .filter((b) => b.status === 'checked_in')
+            .reduce((sum, b) => sum + b.quantity, 0);
+          return {
+            ...detail,
+            stats: {
+              bookingCount: bookings.length,
+              paidBookingCount: activePaid.length,
+              revenueCents,
+              checkedInTickets,
+            },
+          };
+        }),
+      );
+    },
+
+    async listEventBookings(actorId, eventId) {
+      await getOwnEvent(requireActor(actorId), eventId);
+      const tiers = await repository.listTiersForEvent(eventId);
+      const tierById = new Map(tiers.map((t) => [t.id, t]));
+      const bookings = await repository.listBookingsForEvent(eventId);
+      return bookings.map((b) => ({
+        reference: b.reference,
+        eventId: b.eventId,
+        tierId: b.tierId,
+        tierName: tierById.get(b.tierId)?.name || 'Ticket',
+        quantity: b.quantity,
+        amountCents: b.amountCents,
+        status: b.status,
+        createdAt: b.createdAt,
+        paidAt: b.paidAt,
+        cancelledAt: b.cancelledAt,
+        checkedInAt: b.checkedInAt,
+      }));
+    },
+
+    async assignStaff(actorId, eventId, input) {
+      await getOwnEvent(requireActor(actorId), eventId);
+      const body = requireObject(input);
+      let targetUser = null;
+      if (body.staffId) {
+        targetUser = await repository.findUserById(String(body.staffId).trim());
+      } else if (body.email) {
+        targetUser = await repository.findUserByEmail(String(body.email).trim().toLowerCase());
+      } else {
+        throw new DomainError('VALIDATION', 'Provide a staff email or staffId');
+      }
+
+      if (!targetUser) {
+        throw new DomainError('NOT_FOUND', 'Staff account not found');
+      }
+      if (targetUser.role !== 'staff') {
+        throw new DomainError('VALIDATION', 'Only accounts with the staff role can be assigned to door check-in');
+      }
+
+      await repository.assignStaffToEvent(eventId, targetUser.id);
+      return {
+        eventId,
+        staffId: targetUser.id,
+        name: targetUser.name || '',
+        email: targetUser.email || '',
+      };
+    },
+
+    async listStaffEvents(actorId) {
+      const staffId = requireActor(actorId);
+      const events = await repository.listAssignedEventsForStaff(staffId);
+      return Promise.all(events.map(withTiers));
     },
 
     // Drafts are only visible to their organizer. To anyone else they do not exist.

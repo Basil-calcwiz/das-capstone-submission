@@ -110,6 +110,33 @@ export class WaitlistService {
 
   async getStatus(userId, tierId) {
     if (!userId || !tierId) return null;
-    return await this.#repo.findWaitlistByTierAndUser(tierId, userId);
+    const entry = await this.#repo.findWaitlistByTierAndUser(tierId, userId);
+    if (!entry) return null;
+    const queue = await this.#repo.listWaitlistForTier(tierId);
+    const idx = queue.findIndex((item) => item.id === entry.id);
+    return { ...entry, position: idx >= 0 ? idx + 1 : undefined };
+  }
+
+  async listForUser(userId) {
+    if (!userId) return [];
+    const entries = await this.#repo.listWaitlistForUser(userId);
+    return Promise.all(
+      entries.map(async (entry) => {
+        const tier = await this.#repo.findTier(entry.tierId);
+        const event = tier ? await this.#repo.findEvent(tier.eventId) : null;
+        const queue = await this.#repo.listWaitlistForTier(entry.tierId);
+        const idx = queue.findIndex((item) => item.id === entry.id);
+        return {
+          ...entry,
+          position: idx >= 0 ? idx + 1 : undefined,
+          tierName: tier?.name || 'Ticket',
+          priceCents: tier?.priceCents ?? 0,
+          eventId: event?.id || tier?.eventId,
+          eventTitle: event?.title || 'Event',
+          eventCity: event?.city || '',
+          eventStartsAt: event?.startsAt || '',
+        };
+      }),
+    );
   }
 }

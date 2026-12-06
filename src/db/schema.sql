@@ -67,7 +67,16 @@ CREATE TABLE IF NOT EXISTS waitlist (
   UNIQUE (tier_id, user_id)
 );
 
+CREATE TABLE IF NOT EXISTS staff_assignments (
+  event_id    TEXT NOT NULL REFERENCES events (id) ON DELETE CASCADE,
+  staff_id    TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+  assigned_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+  PRIMARY KEY (event_id, staff_id)
+);
+
 CREATE INDEX IF NOT EXISTS ticket_tiers_event_id ON ticket_tiers (event_id);
 CREATE INDEX IF NOT EXISTS bookings_tier_id ON bookings (tier_id);
+CREATE INDEX IF NOT EXISTS bookings_event_id ON bookings (event_id);
 CREATE INDEX IF NOT EXISTS bookings_user_id ON bookings (user_id);
 CREATE INDEX IF NOT EXISTS waitlist_tier_id ON waitlist (tier_id);
+CREATE INDEX IF NOT EXISTS staff_assignments_staff_id ON staff_assignments (staff_id);

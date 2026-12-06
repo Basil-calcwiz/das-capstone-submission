@@ -45,6 +45,7 @@ const STATUS_BY_CODE = {
   BOOKING_EXPIRED: 409,
   DUPLICATE_SCAN: 409,
   RATE_LIMITED: 429,
+  CONFIG_ERROR: 500,
 };
 
 function sendJson(response, status, body) {
@@ -137,8 +138,8 @@ export function createAppServer({ router = new Router(), publicDirectory = DEFAU
 
   return createServer(async (request, response) => {
     try {
-      applySecurityHeaders(response);
       const url = new URL(request.url, 'http://localhost');
+      applySecurityHeaders(response, url.pathname);
       const route = router.match(request.method ?? 'GET', url.pathname);
       const body = await readJsonBody(request);
 

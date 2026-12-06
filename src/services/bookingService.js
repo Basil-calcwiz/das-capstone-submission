@@ -10,12 +10,18 @@ import { assertTransition } from '../domain/bookingStateMachine.js';
 import { DomainError } from '../domain/errors.js';
 import { newId, referenceCode } from '../domain/ids.js';
 import { calculateRefund } from '../domain/refundPolicy.js';
+import { runMaintenanceJob } from '../jobs/maintenance.js';
 import { signTicketToken } from '../lib/ticketToken.js';
 import { requireQuantity, requireText, soldOutError } from '../domain/validation.js';
 import { requireActor } from './eventService.js';
 
-function toPublicBooking(booking) {
+export const DEFAULT_HOLD_SECONDS = 10 * 60;
+
+function toPublicBooking(booking, holdTimeSeconds = DEFAULT_HOLD_SECONDS) {
   const { id, userId, chargeId, ...visible } = booking;
+  if (booking.status === 'pending' && booking.createdAt) {
+    visible.holdUntil = new Date(new Date(booking.createdAt).getTime() + holdTimeSeconds * 1000).toISOString();
+  }
   if (booking.status === 'paid' || booking.status === 'checked_in') {
     try {
       visible.ticketToken = signTicketToken({
@@ -34,6 +40,7 @@ export function createBookingService({
   paymentGateway,
   waitlistService,
   allowPaidCancellation = false,
+  holdTimeSeconds = DEFAULT_HOLD_SECONDS,
   now = () => new Date(),
 }) {
   async function getOwnBooking(actorId, reference) {
@@ -53,7 +60,14 @@ export function createBookingService({
     return reference;
   }
 
+  async function expireStaleHolds() {
+    if (typeof repository.listExpiredPendingBookings !== 'function') return;
+    await runMaintenanceJob({ repository, waitlistService, holdTimeSeconds, now });
+  }
+
   return {
+    expireStaleHolds,
+
     async book(actorId, input) {
       const userId = requireActor(actorId);
       if (input === null || typeof input !== 'object' || Array.isArray(input)) {
@@ -62,6 +76,9 @@ export function createBookingService({
       const { tierId, quantity } = input;
       requireText(tierId, 'tierId');
       requireQuantity(quantity);
+
+      // Lazy expiry: immediately free expired holds before checking room.
+      await expireStaleHolds();
 
       const tier = await repository.findTier(tierId);
       if (!tier) throw new DomainError('NOT_FOUND', 'Ticket tier not found');
@@ -89,7 +106,7 @@ export function createBookingService({
         createdAt: now().toISOString(),
       };
       try {
-        return toPublicBooking(await repository.insertBooking(booking));
+        return toPublicBooking(await repository.insertBooking(booking), holdTimeSeconds);
       } catch (error) {
         // The seats are ours but the booking was not saved: give them back.
         await repository.releaseSeats(tierId, quantity);
@@ -98,17 +115,41 @@ export function createBookingService({
     },
 
     async getBooking(actorId, reference) {
-      return toPublicBooking(await getOwnBooking(requireActor(actorId), reference));
+      return toPublicBooking(await getOwnBooking(requireActor(actorId), reference), holdTimeSeconds);
     },
 
     async listUserBookings(actorId) {
       const userId = requireActor(actorId);
+      await expireStaleHolds();
       const bookings = await repository.listBookingsForUser(userId);
-      return bookings.map(toPublicBooking);
+      return bookings.map((b) => toPublicBooking(b, holdTimeSeconds));
     },
 
     async pay(actorId, reference, input) {
       const booking = await getOwnBooking(requireActor(actorId), reference);
+      const currentTime = now();
+
+      // Lazy hold expiry check (S10): if the hold window has elapsed, release seats immediately
+      // and return BOOKING_EXPIRED even before the background maintenance interval ticks.
+      if (booking.status === 'pending' && booking.createdAt) {
+        const expiresAtMs = new Date(booking.createdAt).getTime() + holdTimeSeconds * 1000;
+        if (currentTime.getTime() > expiresAtMs) {
+          const transitioned = await repository.transitionBookingStatus(
+            booking.reference,
+            'pending',
+            'cancelled',
+            { cancelledAt: currentTime.toISOString() },
+          );
+          if (transitioned) {
+            await repository.releaseSeats(booking.tierId, booking.quantity);
+            if (waitlistService) {
+              await waitlistService.offerNextSeats(booking.tierId);
+            }
+          }
+          throw new DomainError('BOOKING_EXPIRED', 'This booking hold has expired. Please reserve seats again.');
+        }
+      }
+
       // Paying a paid or cancelled booking is refused before any money moves.
       assertTransition(booking.status, 'paid');
       const paymentToken = requireText(input?.paymentToken, 'paymentToken');
