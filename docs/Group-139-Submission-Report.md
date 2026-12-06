@@ -1,8 +1,6 @@
 # Event Ticketing and Booking Platform (PulseTix)
 ## Course Capstone Project Submission Report
 
-> **Note for Group Leader:** Fill in your active Group 139 member names below, copy this document into Google Docs (or export to PDF), upload to Google Drive with **"Anyone with the link can view"**, and paste both your Google Drive link and your public GitHub repository link into the Incubator Hub Portal before **Monday, 7 December 2026, 11:59 PM**.
-
 ---
 
 ### Cover Page
@@ -12,15 +10,34 @@
 | **Programme** | Software Development (Frontend and Backend) — Cohort 1 |
 | **Group** | **Group 139** |
 | **Project Title** | **PulseTix — Event Ticketing and Booking Platform** |
-| **Submission Date** | December 2026 |
-| **GitHub Repository** | *(Paste your public GitHub URL here, e.g. `https://github.com/<username>/das-2026-capstone-project`)* |
+| **Submission Date** | December 6, 2026 |
+| **Group Leader (Hands In)** | **Basil Nyerhovwo** (`basilnyerhovwo220@gmail.com`) |
+| **GitHub Repository** | [https://github.com/Basil-calcwiz/das-capstone-submission](https://github.com/Basil-calcwiz/das-capstone-submission) |
 
-#### Active Group Members (Group 139)
-1. **Basil Nyerhovwo** — *(Group Leader / Full-Stack Developer)*
-2. **[Member 2 Full Name]** — *(Role / Contribution)*
-3. **[Member 3 Full Name]** — *(Role / Contribution)*
-4. **[Member 4 Full Name]** — *(Role / Contribution)*
-*(Add or remove rows as needed so only members who actively participated are listed.)*
+#### Group 139 Participating Members (20 Members)
+
+| # | Name | Email | Role |
+|---|---|---|---|
+| 1 | **Basil Nyerhovwo** | `basilnyerhovwo220@gmail.com` | **Group Leader (Hands In)** |
+| 2 | Adukwu Reuben | `adukwudegreat@gmail.com` | Group Member |
+| 3 | Akinpelumi God's Own Kolade | `akinpelumik6@gmail.com` | Group Member |
+| 4 | Boyo David Temitope | `boyodavid86@gmail.com` | Group Member |
+| 5 | Daniel NSHIMIYIMANA | `daniel.nshimiyimana20@gmail.com` | Group Member |
+| 6 | Danjuma Zomi | `z.danjuma@gmail.com` | Group Member |
+| 7 | dorcasmedia91 | `dorcasmedia91@gmail.com` | Group Member |
+| 8 | Eugene Light | `eugenelight060@gmail.com` | Group Member |
+| 9 | Igboke Alo igboke | `igbokealodavid@gmail.com` | Group Member |
+| 10 | John | `johnayomide2008@gmail.com` | Group Member |
+| 11 | KEHINDE FORTUNE FERANMI | `ffkenny14@gmail.com` | Group Member |
+| 12 | Mofesolamisi | `mofesolamisielu@gmail.com` | Group Member |
+| 13 | Oiza Okomayin | `rayoizil8@gmail.com` | Group Member |
+| 14 | Olawale | `olawaleamodu6@gmail.com` | Group Member |
+| 15 | Oluwatoyin Mercy Odesanmi | `odesanmimercy@gmail.com` | Group Member |
+| 16 | Opeyemi Adewale | `colourworld235@gmail.com` | Group Member |
+| 17 | Samuel Ajayi | `sammycrest97@gmail.com` | Group Member |
+| 18 | Testimony Ajibola Alabi | `mylifeisiimportant@gmail.com` | Group Member |
+| 19 | Usman Olasunkanmi | `olasukanmiusman@gmail.com` | Group Member |
+| 20 | Victor Uzoma Richard | `vurichard7@gmail.com` | Group Member |
 
 ---
 
@@ -34,15 +51,15 @@ It solves the three hard backend engineering problems at the heart of ticketing 
 
 ### 2. Security, Roles & Nigerian Market Enhancements (Build 9)
 - **Three Strictly Enforced Roles:**
-  - **Organizer:** Creates, edits (`PATCH /api/events/:id`), publishes/unpublishes events & tiers, assigns door staff, inspects bookings & revenue strictly for their own events, and exports Excel-safe UTF-8 CSV reports.
+  - **Organizer:** Creates, edits (`PATCH /api/events/:id`), publishes/unpublishes events & tiers, assigns door staff, inspects bookings & revenue strictly for their own events, and exports Excel-safe UTF-8 CSV reports (UTF-8 BOM + formula-injection neutralization).
   - **Attendee:** Searches/filters/sorts events, reserves tickets with a live 10-minute hold countdown, completes simulated Nigerian checkout (Verve, Dynamic Bank Transfer, USSD, Card), views printable HMAC-SHA256 signed QR passes, shares passes on WhatsApp, joins waitlists, and cancels with a live refund preview modal.
   - **Door Staff:** Default-deny event-scoped QR check-in (paste or native `BarcodeDetector` camera scanner), atomic single-entry duplicate defense (`DUPLICATE_SCAN`), and offline venue mode queuing with batch sync (`POST /api/checkin/batch`).
-- **Automated Verification:** **198 passing tests** (`npm test`) across memory and SQLite repositories + GitHub Actions CI (`.github/workflows/ci.yml`), interactive OpenAPI 3.1 docs (`/docs`), `docs/security-checklist.md`, `docs/debugging-exercise.md`, and `docs/ai-log.md`.
+- **Automated Verification & Documentation:** **198 passing tests** (`npm test`) across memory and SQLite repositories + GitHub Actions CI (`.github/workflows/ci.yml`), interactive OpenAPI 3.1 docs (`/docs`), `docs/security-checklist.md`, `docs/debugging-exercise.md`, and `docs/ai-log.md`.
 
 ### 3. Quick Local Evaluation Instructions
 ```bash
-git clone <your-repo-url>
-cd das-2026-capstone-project
+git clone https://github.com/Basil-calcwiz/das-capstone-submission.git
+cd das-capstone-submission
 npm test          # Runs all 198 unit, integration, concurrency & security tests
 npm run seed      # Seeds 5 virtual demo accounts + Nigerian events into SQLite
 npm start         # Launches http://localhost:3000
@@ -50,15 +67,6 @@ npm start         # Launches http://localhost:3000
 **Local Dev Demo Accounts (Password: `Password123!`, automatically disabled in `NODE_ENV=production`):**
 - **Organizer 1:** `organizer@pulsetix.ng` (Tunde Bakare — Lagos & PH events)
 - **Organizer 2:** `amina@pulsetix.ng` (Amina Yusuf — Abuja & Enugu events, for testing cross-organizer `403 FORBIDDEN`)
-- **Attendee 1:** `ada@pulsetix.ng` (Adaobi Okafor — Paid QR Passes ready to scan or refund)
-- **Attendee 2:** `chidi@pulsetix.ng` (Chidi Nwosu — On sold-out waitlist)
-- **Door Staff:** `staff@pulsetix.ng` (Musa Danjuma — Assigned to Lagos gates)
-
----
-
-### 4. Incubator Hub Portal Submission Checklist
-- [ ] Fill in all active Group 139 member names above.
-- [ ] Export/copy this report to **Google Docs** or **PDF** in Google Drive.
-- [ ] Set the Google Drive link sharing to **"Anyone with the link can view"**.
-- [ ] Confirm your GitHub repository is **Public** and `main` has a green GitHub Actions CI checkmark.
-- [ ] Submit **Link 1 (Google Drive link)** and **Link 2 (GitHub repo link)** on the Incubator Hub Portal before **Monday, 7 December 2026, 11:59 PM**.
+- **Attendee 1:** `ada@pulsetix.ng` (Adaobi Okafor — Paid QR Passes + Pending Hold)
+- **Attendee 2:** `chidi@pulsetix.ng` (Chidi Nwosu — On sold-out waitlist + Abuja pass)
+- **Door Staff:** `staff@pulsetix.ng` (Musa Danjuma — Assigned to Lagos gates only)
